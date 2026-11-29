@@ -51,6 +51,9 @@ class FreezeWatch {
     }
   }
 
+  /// What the app said it is doing last.
+  static String get doing => _last;
+
   /// What the app is doing now (cheap: sent only when it changes).
   static void at(String what) {
     final p = _port;

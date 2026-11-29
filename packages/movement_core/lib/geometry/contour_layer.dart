@@ -19,7 +19,7 @@ import '../text/open_type_font.dart' show flattenPath;
 import '../text/text_layout.dart' show layoutText;
 import '../text/text_animators.dart' show animatedTextPath, textPartCmds;
 import 'shapes.dart';
-import '../effects/geometry_effect_registry.dart' show isDeformingEffect;
+import '../effects/geometry_effect_registry.dart' show isDeformingEffect, applyEffectInstanceTo, effectRegistry, resolveEffectParams;
 import '../ui_geometry/crop.dart' show croppedBox;
 import '../model/project_json.dart' show recordConfirm;
 
@@ -644,6 +644,63 @@ bool submitOrigami(Project project, Layer layer, String instId, int globalFrame)
     }
   }
   layer.content = Content(shape: 'compound', offset: [(x0 + x1) / 2, (y0 + y1) / 2], size: [x1 - x0, y1 - y0], contours: joined);
+  layer.effectStack.removeWhere((i) => i.id == instId);
+  layer.effectRanges.remove(instId);
+  return true;
+}
+
+/// 3D Rotate, "Submit": the shape as it is turned now (at `globalFrame`)
+/// becomes the layer's own outline - the effect goes (kept in the
+/// confirm history), its shading baked into the colour. Vector shapes
+/// only. False: nothing to take (a picture or text, not turned, or turned
+/// away with its back hidden).
+bool submitRotate3d(Project project, Layer layer, String instId, int globalFrame) {
+  final inst = layer.effectStack.where((i) => i.id == instId).firstOrNull;
+  if (inst == null || inst.effectId != 'rotate_3d') return false;
+  final c = layer.content;
+  if (isMediaShape(c.shape) || isAudioShape(c.shape) || isCameraShape(c.shape) || c.shape == 'null' || c.shape == 'text') {
+    return false;
+  }
+  final lf = math.min(layer.durationFrames, math.max(0, globalFrame - layer.startFrame)).toDouble();
+  final params = resolveEffectParams(inst, lf);
+  final angle = (params['angle'] as num?)?.toDouble() ?? 0;
+  if (angle % 360 == 0) return false;
+  if (params['backface'] == 'hide' && math.cos(angle * math.pi / 180) < 0) return false;
+  final List<List<List<double>>> flat = c.shape == 'compound'
+      ? [for (final r in c.contours ?? const <List<List<double>>>[]) if (r.length >= 3) r]
+      : isNodeLine(c)
+          ? lineOutlineRings(c, frame: layerLocalFrame(layer, globalFrame))
+          : [layerFlatOutline(layer, globalFrame: globalFrame, project: project)];
+  // a perspective turn keeps straight edges straight: the corners do.
+  final turned = [
+    for (final r in flat)
+      if (r.length >= 3) applyEffectInstanceTo(layer, inst, [for (final q in r) [...q]], lf)
+  ];
+  if (turned.isEmpty) return false;
+  var x0 = double.infinity, y0 = double.infinity, x1 = -double.infinity, y1 = -double.infinity;
+  for (final r in turned) {
+    for (final q in r) {
+      if (!q[0].isFinite || !q[1].isFinite) return false;
+      x0 = math.min(x0, q[0]);
+      y0 = math.min(y0, q[1]);
+      x1 = math.max(x1, q[0]);
+      y1 = math.max(y1, q[1]);
+    }
+  }
+  if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6) return false;
+  recordConfirm(layer, inst, '3D Rotate', globalFrame);
+  // its shading as it turns away: the colour itself darker.
+  final shade = effectRegistry['rotate_3d']?.brightness?.call(params) ?? 1.0;
+  final col = layer.color;
+  if (col != null && shade < 1 && col.startsWith('#') && (col.length == 7 || col.length == 9)) {
+    final v = int.tryParse(col.substring(1, 7), radix: 16);
+    if (v != null) {
+      int ch(int sh) => (((v >> sh) & 0xff) * shade).round().clamp(0, 255);
+      String hx(int x) => x.toRadixString(16).padLeft(2, '0');
+      layer.color = '#${hx(ch(16))}${hx(ch(8))}${hx(ch(0))}${col.substring(7)}';
+    }
+  }
+  layer.content = Content(shape: 'compound', offset: [(x0 + x1) / 2, (y0 + y1) / 2], size: [x1 - x0, y1 - y0], contours: turned);
   layer.effectStack.removeWhere((i) => i.id == instId);
   layer.effectRanges.remove(instId);
   return true;

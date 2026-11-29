@@ -277,6 +277,7 @@ class EffectsView extends StatelessWidget {
         if (inst.effectId == 'corner_pin') _pinAxisLink(inst),
         if (inst.effectId == 'mesh_warp') _meshWarpControls(layer, inst),
         if (inst.effectId == 'origami_fold') _origamiControls(inst),
+        if (inst.effectId == 'rotate_3d') _rotate3dSubmit(inst),
         // colours (Outline): not animated, a palette.
         for (final def in effectRegistry[inst.effectId]?.params ?? const <ParamDef>[])
           if (def.type == 'color')
@@ -525,6 +526,36 @@ class EffectsView extends StatelessWidget {
         ..addEntries(sorted);
     }
   }
+
+  /// 3D Rotate, Submit: the shape as turned now becomes the shape itself.
+  Widget _rotate3dSubmit(EffectInstance inst) => Builder(builder: (context) {
+        final l = findLayer(app.project, app.selection.selectedLayer);
+        if (l == null || const {'image', 'video', 'gif', 'projectRef', 'placeholder', 'text', 'audio'}.contains(l.content.shape)) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            OutlinedButton.icon(
+              key: ValueKey('rotate3d-submit-${inst.id}'),
+              icon: const Icon(Icons.check, size: 16),
+              label: const Text('Submit the turned shape'),
+              onPressed: () {
+                app.pushUndo();
+                if (submitRotate3d(app.project, l, inst.id, app.currentFrame)) {
+                  app.commitEdit();
+                } else {
+                  app.undo.discardLastUndoState();
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nothing turned to submit')));
+                }
+              },
+            ),
+            hint('Submit: the shape as it is turned now becomes the shape (the 3D turn goes, its shading goes into '
+                    'the colour; it is kept in the shape history to pick up again).') ??
+                const SizedBox.shrink(),
+          ]),
+        );
+      });
 
   /// Origami: the folds (pick one to set it; add one in a chosen part;
   /// remove), where it lies, the lines on the stage.

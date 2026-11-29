@@ -71,7 +71,8 @@ Grid rotate3dGrid(Grid grid, Map<String, dynamic> params, double localFrame) {
   final pf = pivot is List && pivot.length >= 2
       ? [(pivot[0] as num).toDouble(), (pivot[1] as num).toDouble()]
       : const [0.5, 0.5];
-  final cx = minX + pf[0] * w, cy = minY + pf[1] * h;
+  // (a pivot far outside the shape: kept within half a box of it.)
+  final cx = minX + pf[0].clamp(-0.5, 1.5) * w, cy = minY + pf[1].clamp(-0.5, 1.5) * h;
 
   final theta = angle * math.pi / 180;
   final cosT = math.cos(theta), sinT = math.sin(theta);
@@ -94,7 +95,10 @@ Grid rotate3dGrid(Grid grid, Map<String, dynamic> params, double localFrame) {
     final z = (ux * dy - uy * dx) * sinT;
     var s = 1.0;
     if (focal.isFinite) {
-      s = focal / math.max(focal * 0.05, focal + z);
+      // a point swung toward the eye grows at most 3 times (it used to
+      // reach 20x: with the pivot dragged past the edge the shape blew up
+      // to many screens - heavy enough to bring the phone down).
+      s = focal / math.max(focal / 3, focal + z);
     }
     return [cx + x * s, cy + y * s];
   }

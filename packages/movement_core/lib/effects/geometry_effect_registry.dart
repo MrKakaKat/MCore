@@ -190,6 +190,15 @@ Map<String, dynamic> _withBox(Layer layer, EffectInstance inst, Map<String, dyna
   return params..['_box'] = [b.minX, b.minY, b.maxX, b.maxY];
 }
 
+/// Points (content space) through one point-by-point effect instance
+/// (a 3D tilt, a fold) at local frame `localFrame`, measured on the
+/// layer's own box.
+List<List<double>> applyEffectInstanceTo(Layer layer, EffectInstance inst, List<List<double>> pts, double localFrame) {
+  if (pts.isEmpty || !effectRegistry.containsKey(inst.effectId)) return pts;
+  final params = _withBox(layer, inst, resolveEffectParams(inst, localFrame));
+  return effectRegistry[inst.effectId]!.apply([pts], params, localFrame).first;
+}
+
 /// The effects deforming `layer` act point by point (an outline can go
 /// through them directly, exactly, instead of through a grid).
 /// (A 3D tilt is point by point too: it measures on the layer's box.)

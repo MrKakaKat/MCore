@@ -58,7 +58,10 @@ class CrashLog with WidgetsBindingObserver {
       await FreezeWatch.start(File('${dir.path}/mcore_freezes.jsonl'));
     } catch (_) {}
     // the screen's drawing (on its own thread) taking long.
+    SchedulerBinding.instance.addPersistentFrameCallback((_) => log._lastBuilt = DateTime.now());
     SchedulerBinding.instance.addTimingsCallback((timings) {
+      log._lastDrawn = DateTime.now();
+      log._drawStuckSaid = false;
       for (final t in timings) {
         final ms = t.rasterDuration.inMilliseconds;
         if (ms > 1500) log.error('drawing the screen took $ms ms (pictures too heavy for the phone)');
@@ -74,12 +77,32 @@ class CrashLog with WidgetsBindingObserver {
       return true;
     };
     WidgetsBinding.instance.addObserver(log);
-    log._beat = Timer.periodic(const Duration(seconds: 2), (_) => log._write());
+    log._beat = Timer.periodic(const Duration(seconds: 2), (_) {
+      log._checkDrawing();
+      log._write();
+    });
     log._write();
     return log;
   }
 
   final List<String> _notes = [];
+
+  // the screen's drawing thread: frames built but none drawn for long -
+  // the app answers, yet the screen is frozen (the freeze watch only sees
+  // the app's own thread).
+  DateTime? _lastBuilt, _lastDrawn;
+  bool _drawStuckSaid = false;
+
+  void _checkDrawing() {
+    final built = _lastBuilt, drawn = _lastDrawn;
+    if (built == null || drawn == null || _drawStuckSaid || _state != 'running') return;
+    final behind = built.difference(drawn);
+    if (behind.inSeconds >= 5) {
+      _drawStuckSaid = true;
+      error('the screen stopped drawing: frames made but none shown for ${behind.inSeconds} s '
+          '(last drawn ${drawn.toIso8601String()}); doing: ${FreezeWatch.doing}');
+    }
+  }
 
   /// Something worth knowing if it goes wrong later (memory let go, the
   /// system short of it, a frame over its time) - not an error: alone it
@@ -112,9 +135,14 @@ class CrashLog with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // put away by the user (or the system): not a crash if it ends there.
-    _state = state == AppLifecycleState.resumed ? 'running' : 'background';
+    // Only really put away counts - "inactive" is just the window losing
+    // focus (a system dialog over it, "the app isn't responding" too): a
+    // close from there is a crash all the same.
+    if (state == AppLifecycleState.inactive) return;
+    final away = state != AppLifecycleState.resumed;
+    _state = away ? 'background' : 'running';
     // put away, the app's thread is held still: no freeze to see then.
-    state == AppLifecycleState.resumed ? FreezeWatch.resume() : FreezeWatch.pause();
+    away ? FreezeWatch.pause() : FreezeWatch.resume();
     _write();
   }
 

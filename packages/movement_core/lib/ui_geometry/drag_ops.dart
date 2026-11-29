@@ -230,8 +230,8 @@ class Rotate3dPivotDragOp implements DragOp {
     final w = b.maxX - b.minX, hh = b.maxY - b.minY;
     if (w <= 0 || hh <= 0) return;
     setTrackValueAt(inst.params['pivot'] as Track, localFrameOf(layer, globalFrame), [
-      (local[0] - grabDelta[0] - b.minX) / w,
-      (local[1] - grabDelta[1] - b.minY) / hh,
+      ((local[0] - grabDelta[0] - b.minX) / w).clamp(-0.5, 1.5),
+      ((local[1] - grabDelta[1] - b.minY) / hh).clamp(-0.5, 1.5),
     ]);
   }
 
