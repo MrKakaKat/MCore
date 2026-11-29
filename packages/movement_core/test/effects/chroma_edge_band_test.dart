@@ -47,6 +47,22 @@ void main() {
     expect(banded[15 * w + 15], 1, reason: 'red stays');
   });
 
+  test('a bright strand at the very edge does not float apart from the object', () {
+    // the outer fringe row (y 8) bright white, the inner one (y 9) olive.
+    final img = image();
+    for (var x = 8; x < 32; x++) {
+      final o = (8 * w + x) * 4;
+      img[o] = img[o + 1] = img[o + 2] = 255;
+    }
+    final banded = chromaKeepMap(img, w, h, key()
+      ..edgeDepth = 3
+      ..edgeStrength = 1
+      ..edgeSoftness = 0.1);
+    expect(banded[9 * w + 20], lessThan(0.1), reason: 'the olive fringe taken');
+    expect(banded[8 * w + 20], lessThan(0.1), reason: 'so the white strand outside it goes too');
+    expect(banded[11 * w + 20], greaterThan(0.5), reason: 'red stays');
+  });
+
   test('no edge from the connected key (it took nothing): the band does nothing', () {
     final img = image();
     final k = key()

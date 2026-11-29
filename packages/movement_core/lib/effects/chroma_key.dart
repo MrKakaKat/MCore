@@ -192,8 +192,10 @@ Float32List chromaKeepMap(Uint8List rgba, int width, int height, ChromaKey k) {
       }
       final bandInner = k.edgeStrength.clamp(0.0, 1.0) * 0.5;
       final bandOuter = bandInner + k.edgeSoftness.clamp(0.0, 1.0) * 0.4 + 1e-4;
+      final steps = <List<int>>[];
       for (var step = 1; step <= depth && front.isNotEmpty; step++) {
         final next = <int>[];
+        steps.add(next);
         for (final i in front) {
           final x = i % width, y = i ~/ width;
           for (final j in [if (x > 0) i - 1, if (x < width - 1) i + 1, if (y > 0) i - width, if (y < height - 1) i + width]) {
@@ -209,6 +211,41 @@ Float32List chromaKeepMap(Uint8List rgba, int width, int height, ChromaKey k) {
           }
         }
         front = next;
+      }
+      // the fringe is judged pixel by pixel, so a bright strand at the
+      // very edge could stay while what lies behind it went - a thin
+      // outline floating apart from the object. From the inside out, no
+      // pixel stays more than the most kept of its neighbours deeper in.
+      bool inner(int j, int step) => dist[j] > step || (dist[j] == -1 && reached[j] == 0);
+      for (var s = steps.length; s >= 1; s--) {
+        for (final i in steps[s - 1]) {
+          final x = i % width, y = i ~/ width;
+          var m = 0.0;
+          var any = false;
+          for (final j in [if (x > 0) i - 1, if (x < width - 1) i + 1, if (y > 0) i - width, if (y < height - 1) i + width]) {
+            if (!inner(j, s)) continue;
+            any = true;
+            if (keep[j] > m) m = keep[j];
+          }
+          if (any && keep[i] > m) keep[i] = m;
+        }
+      }
+      // and the band's edge smoothed a little (no pixel-sized jags).
+      final band = <int>[for (final l in steps) ...l];
+      final before = Float32List.fromList(keep);
+      for (final i in band) {
+        final x = i % width, y = i ~/ width;
+        var sum = 0.0;
+        var cnt = 0;
+        for (var yy = math.max(0, y - 1); yy <= math.min(height - 1, y + 1); yy++) {
+          for (var xx = math.max(0, x - 1); xx <= math.min(width - 1, x + 1); xx++) {
+            final j = yy * width + xx;
+            if (reached[j] == 1) continue; // the taken background: not mixed in
+            sum += before[j];
+            cnt++;
+          }
+        }
+        if (cnt > 0) keep[i] = math.min(before[i], sum / cnt);
       }
     }
   }

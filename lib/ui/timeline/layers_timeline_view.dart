@@ -363,19 +363,15 @@ class _LayersTimelineViewState extends State<LayersTimelineView> {
             if (g == null) return;
             final f = g.frame + ((d.position.dx - g.x) / ppf).round();
             final cur = effectSpans(layer).firstWhere((s) => s.id == id);
+            if ((g.start ? cur.start : cur.end) == f) return;
             setEffectRange(layer, id, g.start ? f : cur.start, g.start ? cur.end : f);
-            widget.app.commitEdit();
+            // only the timeline follows the finger: the stage (the
+            // effect worked out anew) once the edge is let go.
+            _rangeMoved = true;
+            setState(() {});
           },
-          onPointerUp: (_) {
-            _effectDrag = null;
-            _setScrubDragActive(false);
-            timelineLayerHeld = false;
-          },
-          onPointerCancel: (_) {
-            _effectDrag = null;
-            _setScrubDragActive(false);
-            timelineLayerHeld = false;
-          },
+          onPointerUp: (_) => _endRangeDrag(),
+          onPointerCancel: (_) => _endRangeDrag(),
           child: CustomPaint(painter: _MarkerLinePainter(color: color, x: _trimHitRadius)),
         ),
       );
@@ -442,6 +438,19 @@ class _LayersTimelineViewState extends State<LayersTimelineView> {
 
   int _keySpanMoved = 0;
 
+  /// An effect's / mask's edge was dragged: worked out once, at the end.
+  bool _rangeMoved = false;
+
+  void _endRangeDrag() {
+    _effectDrag = null;
+    _setScrubDragActive(false);
+    timelineLayerHeld = false;
+    if (_rangeMoved) {
+      _rangeMoved = false;
+      widget.app.commitEdit();
+    }
+  }
+
   /// The edited mask's two indicators: drag either to move that edge of
   /// its time.
   List<Widget> _maskColumns(Layer layer, int index, double ppf, double height) {
@@ -470,19 +479,15 @@ class _LayersTimelineViewState extends State<LayersTimelineView> {
             if (g == null || index >= layer.masks.length) return;
             final f = g.frame + ((d.position.dx - g.x) / ppf).round();
             final cur = maskSpans(layer)[index];
+            if ((g.start ? cur.start : cur.end) == f) return;
             setMaskRange(layer, index, g.start ? f : cur.start, g.start ? cur.end : f);
-            widget.app.commitEdit();
+            // only the timeline follows the finger: the stage (the
+            // effect worked out anew) once the edge is let go.
+            _rangeMoved = true;
+            setState(() {});
           },
-          onPointerUp: (_) {
-            _effectDrag = null;
-            _setScrubDragActive(false);
-            timelineLayerHeld = false;
-          },
-          onPointerCancel: (_) {
-            _effectDrag = null;
-            _setScrubDragActive(false);
-            timelineLayerHeld = false;
-          },
+          onPointerUp: (_) => _endRangeDrag(),
+          onPointerCancel: (_) => _endRangeDrag(),
           child: CustomPaint(painter: _MarkerLinePainter(color: maskSpanColor.withOpacity(1), x: _trimHitRadius)),
         ),
       );
