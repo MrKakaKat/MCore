@@ -130,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (!mounted) return;
     // a crash in it is told where it was.
-    CrashLog.instance?.onMemoryPressure = () => app.trimMemory('the system asked');
+    CrashLog.instance?.onMemoryPressure = app.systemMemoryShort;
     CrashLog.instance?.status = () => {
           'project': app.projectName,
           'frame': app.currentFrame,

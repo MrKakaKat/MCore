@@ -1,9 +1,10 @@
 import 'dart:collection';
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:movement_core/movement_core.dart';
+
+import 'heavy_jobs.dart';
 
 /// Layer contours, cached (geometry/contour.dart does the work).
 ///
@@ -145,7 +146,7 @@ class ContourCache {
 // (a closure inside raster() would carry the renderer along).
 Future<Contour> _extractOffThread(Uint8List rgba, int sw, int sh, int work, List<double> offset, List<double> size,
         ContourParams p, List<double>? crop) =>
-    Isolate.run(() => _extractFromRgba(rgba, sw, sh, work, offset, size, p, crop));
+    HeavyJobs.run(() => _extractFromRgba(rgba, sw, sh, work, offset, size, p, crop));
 
 /// Source RGBA -> alpha mask at most `work` px on its longer side ->
 /// contour, mapped into the content rect (centre `offset`, `size`).

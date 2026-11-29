@@ -1382,6 +1382,16 @@ class AppState extends ChangeNotifier {
     ].join('; ');
   }
 
+  /// The system says memory is short (it can say so many times a
+  /// minute): let go once, then not again for a while - each letting go
+  /// makes every keyed picture and contour be worked out again, which
+  /// takes memory itself.
+  void systemMemoryShort() {
+    final last = _lastTrim;
+    if (last != null && DateTime.now().difference(last) < const Duration(seconds: 30)) return;
+    trimMemory('the system asked');
+  }
+
   /// Renders the frame again (the stage's handle cuts changed size).
   void rerender() {
     _render();

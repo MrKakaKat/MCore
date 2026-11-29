@@ -77,7 +77,6 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -89,6 +88,7 @@ import 'renderer.dart';
 import '../perf/perf_monitor.dart';
 import '../io/freeze_watch.dart';
 import 'contour_cache.dart';
+import 'heavy_jobs.dart';
 import 'video_frame_cache.dart';
 
 class CanvasRenderer implements Renderer {
@@ -2346,7 +2346,7 @@ class CanvasRenderer implements Renderer {
           List<List<int>> palette, double bleed, bool serp, bool perc,
           ({List<int> dark, List<int> light, double colorize, double invert, double scanlines, double? stipple, double soft, bool lighten, double squeeze, double hold})
               x) =>
-      Isolate.run(() => errorDiffuse(bytes, w, h,
+      HeavyJobs.run(() => errorDiffuse(bytes, w, h,
           kernel: kernel,
           mode: mode,
           levels: levels,
@@ -3950,7 +3950,7 @@ class CanvasRenderer implements Renderer {
       if (px == null) return;
       // off the UI thread: keying a big picture takes a while.
       final rgba = px.rgba, w = px.width, h = px.height;
-      final keyed = await Isolate.run(() {
+      final keyed = await HeavyJobs.run(() {
         if (matte) return chromaMatte(rgba, w, h, ck);
         final out = ck.active ? chromaKeyedCopy(rgba, w, h, ck) : Uint8List.fromList(rgba);
         if (edge != null) colorToAlpha(out, w, h, edge.$1, edge.$2);
