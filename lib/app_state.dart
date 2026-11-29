@@ -2575,6 +2575,108 @@ class AppState extends ChangeNotifier {
   /// end. The video stays. One undo step.
   Future<bool> frameToLayer(String id) => _layersAsPicture([id], extract: true);
 
+  /// Effects tab, "Submit" on a picture (or a text) folded / turned in
+  /// 3D: the picture as it looks with that effect now becomes the layer's
+  /// own picture, in place - the effect goes (kept in the shape history),
+  /// the layer keeps its movement, keys, filters and other effects.
+  /// (Its chroma key, crop and flip are in the new picture too.)
+  Future<bool> submitDeformAsPicture(String layerId, String instId) async {
+    final layer = findLayer(project, layerId);
+    final inst = layer?.effectStack.where((i) => i.id == instId).firstOrNull;
+    if (layer == null || inst == null) return false;
+    // drawn alone, unmoved (the stage's middle), with only that effect.
+    final alone = createLayer('rect')
+      ..id = layer.id
+      ..content = contentFromJson(contentToJson(layer.content))
+      ..color = layer.color
+      ..crop = [...layer.crop]
+      ..mirrorX = layer.mirrorX
+      ..mirrorY = layer.mirrorY
+      ..foldsIgnoreScale = layer.foldsIgnoreScale
+      ..chromaKey = layer.chromaKey.copy()
+      ..edgeMatte = layer.edgeMatte
+      ..edgeMatteColor = layer.edgeMatteColor
+      ..edgeMatteStrength = layer.edgeMatteStrength
+      ..startFrame = layer.startFrame
+      ..durationFrames = layer.durationFrames
+      ..effectStack = [effectInstanceFromJson(effectInstanceToJson(inst))];
+    if (layer.effectRanges.containsKey(instId)) alone.effectRanges[instId] = layer.effectRanges[instId]!;
+    alone.transform.anchor.defaultValue = [0.5, 0.5];
+    final temp = Project(layers: [alone]);
+    final bg = renderer.backgroundColor, cam = renderer.useStageCamera, scale = renderer.outputScale;
+    final cuts = renderer.stageCuts, budget = renderer.timeBudget;
+    ui.Image image;
+    try {
+      renderer
+        ..timeBudget = null
+        ..backgroundColor = null
+        ..useStageCamera = false
+        ..stageCuts = null
+        ..outputScale = 2;
+      clearStateCaches();
+      await renderer.prepareFrame(temp, currentFrame);
+      clearStateCaches();
+      renderer.renderFrame(temp, currentFrame, clipToFrame: false);
+      image = await renderer.captureFrame();
+    } finally {
+      renderer
+        ..backgroundColor = bg
+        ..timeBudget = budget
+        ..useStageCamera = cam
+        ..stageCuts = cuts
+        ..outputScale = scale;
+      clearStateCaches();
+      _render();
+    }
+    final w = image.width, h = image.height;
+    final px = await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+    image.dispose();
+    if (px == null) return false;
+    var minX = w, minY = h, maxX = -1, maxY = -1;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (px.getUint8((y * w + x) * 4 + 3) == 0) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < 0) return false;
+    final bw = maxX - minX + 1, bh = maxY - minY + 1;
+    final out = Uint8List(bw * bh * 4);
+    final src = px.buffer.asUint8List();
+    for (var y = 0; y < bh; y++) {
+      out.setRange(y * bw * 4, (y + 1) * bw * 4, src, ((y + minY) * w + minX) * 4);
+    }
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(out, bw, bh, ui.PixelFormat.rgba8888, done.complete);
+    final cropped = await done.future;
+    final png = await cropped.toByteData(format: ui.ImageByteFormat.png);
+    cropped.dispose();
+    if (png == null) return false;
+    pushUndo();
+    final k = w / stageSize.width; // picture px per frame px
+    recordConfirm(layer, inst, inst.effectId == 'rotate_3d' ? '3D Rotate' : 'Origami', currentFrame);
+    final pic = createImageLayer(
+        imageSourceType: 'embedded',
+        imageData: base64Encode(png.buffer.asUint8List()),
+        naturalWidth: bw,
+        naturalHeight: bh);
+    layer.content = pic.content
+      ..size = [bw / k, bh / k]
+      ..offset = [(minX + bw / 2) / k - stageSize.width / 2, (minY + bh / 2) / k - stageSize.height / 2];
+    layer.crop = [0, 0, 0, 0];
+    layer.mirrorX = layer.mirrorY = false;
+    layer.chromaKey.enabled = false;
+    layer.edgeMatte = false;
+    layer.effectStack.removeWhere((i) => i.id == instId);
+    layer.effectRanges.remove(instId);
+    clearStateCaches();
+    commitEdit();
+    return true;
+  }
+
   Future<bool> _layersAsPicture(List<String> ids, {required bool extract}) async {
     final layers = [for (final id in ids) findLayer(project, id)].whereType<Layer>().toList();
     if (layers.length < (extract ? 1 : 2)) return false;

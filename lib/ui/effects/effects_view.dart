@@ -527,10 +527,26 @@ class EffectsView extends StatelessWidget {
     }
   }
 
+  /// Submit (origami, 3D turn): a shape takes the outline; a picture or a
+  /// text becomes a picture of how it looks now.
+  Future<void> _submitDeform(BuildContext context, Layer l, EffectInstance inst, bool Function() asShape, String nothing) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final picture = const {'image', 'text', 'textGroup'}.contains(l.content.shape);
+    bool ok;
+    if (picture) {
+      ok = await app.submitDeformAsPicture(l.id, inst.id);
+    } else {
+      app.pushUndo();
+      ok = asShape();
+      ok ? app.commitEdit() : app.undo.discardLastUndoState();
+    }
+    if (!ok) messenger.showSnackBar(SnackBar(content: Text(nothing)));
+  }
+
   /// 3D Rotate, Submit: the shape as turned now becomes the shape itself.
   Widget _rotate3dSubmit(EffectInstance inst) => Builder(builder: (context) {
         final l = findLayer(app.project, app.selection.selectedLayer);
-        if (l == null || const {'image', 'video', 'gif', 'projectRef', 'placeholder', 'text', 'audio'}.contains(l.content.shape)) {
+        if (l == null || const {'video', 'gif', 'projectRef', 'placeholder', 'audio'}.contains(l.content.shape)) {
           return const SizedBox.shrink();
         }
         return Padding(
@@ -540,15 +556,8 @@ class EffectsView extends StatelessWidget {
               key: ValueKey('rotate3d-submit-${inst.id}'),
               icon: const Icon(Icons.check, size: 16),
               label: const Text('Submit the turned shape'),
-              onPressed: () {
-                app.pushUndo();
-                if (submitRotate3d(app.project, l, inst.id, app.currentFrame)) {
-                  app.commitEdit();
-                } else {
-                  app.undo.discardLastUndoState();
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nothing turned to submit')));
-                }
-              },
+              onPressed: () => _submitDeform(context, l, inst,
+                  () => submitRotate3d(app.project, l, inst.id, app.currentFrame), 'Nothing turned to submit'),
             ),
             hint('Submit: the shape as it is turned now becomes the shape (the 3D turn goes, its shading goes into '
                     'the colour; it is kept in the shape history to pick up again).') ??
@@ -681,21 +690,15 @@ class EffectsView extends StatelessWidget {
       // Submit: the paper as folded now becomes the shape itself.
       Builder(builder: (context) {
         final l = findLayer(app.project, app.selection.selectedLayer);
-        if (l == null || const {'image', 'video', 'gif', 'projectRef', 'placeholder', 'text'}.contains(l.content.shape)) {
+        if (l == null || const {'video', 'gif', 'projectRef', 'placeholder', 'audio'}.contains(l.content.shape)) {
           return const SizedBox.shrink();
         }
         return OutlinedButton.icon(
           key: ValueKey('origami-submit-${inst.id}'),
           icon: const Icon(Icons.check, size: 16),
           label: const Text('Submit the folded shape'),
-          onPressed: () {
-            app.pushUndo();
-            if (submitOrigami(app.project, l, inst.id, app.currentFrame)) {
-              app.commitEdit();
-            } else {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nothing folded to submit')));
-            }
-          },
+          onPressed: () => _submitDeform(context, l, inst, () => submitOrigami(app.project, l, inst.id, app.currentFrame),
+              'Nothing folded to submit'),
         );
       }),
       hint('Submit: the paper as it is folded now becomes the shape (the fold effect goes; it is kept in the '

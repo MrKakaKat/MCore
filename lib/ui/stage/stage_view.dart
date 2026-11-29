@@ -219,6 +219,30 @@ class _StageViewState extends State<StageView> {
             ),
           ),
         ),
+      // picking several on the stage: the picks let go of at once.
+      if (widget.app.stageMultiSelect && widget.app.selectedGroup.isNotEmpty)
+        Positioned(
+          left: 8,
+          bottom: 8,
+          child: Material(
+            color: Colors.black.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(18),
+            child: InkWell(
+              key: const ValueKey('stage-pick-clear'),
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => widget.app.selectLayer(null),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.deselect, size: 18, color: Colors.white),
+                  const SizedBox(width: 4),
+                  Text('Clear ${widget.app.selectedGroup.length}',
+                      style: const TextStyle(color: Colors.white, fontSize: 12)),
+                ]),
+              ),
+            ),
+          ),
+        ),
       // picking a parent's children: how many, done / cancel.
       if (widget.app.parentPickFor != null)
         Positioned(

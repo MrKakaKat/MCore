@@ -145,6 +145,7 @@ class CanvasRenderer implements Renderer {
       'pixels': _sourcePixels.values.fold(0, (a, p) => a + p.rgba.lengthInBytes),
       'video': _shared ? 0 : videoFrames.bytes,
       'waiting to go': img(_toDispose),
+      'deformed pictures': img(_warpSources.values.map((w) => w.image)),
     };
     for (final r in _refRenderers.values) {
       r.memoryReport().forEach((k, v) => m['in placed: $k'] = (m['in placed: $k'] ?? 0) + (v << 20));
@@ -164,6 +165,10 @@ class CanvasRenderer implements Renderer {
   /// not shown, placed projects no longer used) - memory ran short.
   void trimMemory({Set<String>? usedSources, bool low = false}) {
     _refPictures.clear();
+    for (final w in _warpSources.values) {
+      _disposeLater(w.image);
+    }
+    _warpSources.clear();
     if (low && !lowMemory) {
       lowMemory = true;
       maxImageSide = math.max(512, maxImageSide ~/ 2);
@@ -1067,6 +1072,14 @@ class CanvasRenderer implements Renderer {
       d.image.dispose();
     }
     _diffused.clear();
+    for (final w in _warpSources.values) {
+      w.image.dispose();
+    }
+    _warpSources.clear();
+    for (final v in _vectorRasters.values) {
+      v.image.dispose();
+    }
+    _vectorRasters.clear();
     _disposeNow();
   }
 
@@ -1481,11 +1494,17 @@ class CanvasRenderer implements Renderer {
       });
       }
     } else if (isTextured) {
+      // a picture: kept from frame to frame while it stays the same
+      // (made anew every frame, these full-frame copies took hundreds of
+      // MB a second while playing - the phone ran out of memory).
+      // (a still picture only: a video's frames change anyway.)
+      final keptSource = !isPrecompose && layer.content.shape == 'image';
       final sourceImage = isPrecompose
           ? _renderChildrenToImage(project, layer, globalFrame, depth)
           : isMediaShape(layer.content.shape)
-              ? _rasterizeImageIntoStageSpace(
-                  _layerImage(layer, globalFrame), layer.content, layer)
+              ? keptSource
+                  ? _warpSourceOf(_layerImage(layer, globalFrame), layer)
+                  : _rasterizeImageIntoStageSpace(_layerImage(layer, globalFrame), layer.content, layer)
               : (layer.content.shape == 'text' || layer.content.shape == 'textGroup' || layer.content.shape == 'compound')
                   ? _rasterizeVectorIntoStageSpace(project, layer, globalFrame, color, outline)
                   : _rasterizeShapeSilhouette(
@@ -1529,7 +1548,7 @@ class CanvasRenderer implements Renderer {
         // hold) - a gradient-filled shape under a bend made a full-frame
         // picture every frame, and they piled up to a gigabyte.
         if (back != null && !identical(back, sourceImage)) back.dispose();
-        sourceImage.dispose();
+        if (!keptSource) sourceImage.dispose();
       }
     } else if (layer.content.shape == 'rect' || layer.content.shape == 'line') {
       _withGlows(contentCanvas, project, layer, globalFrame, deviceScale, () {
@@ -2652,6 +2671,30 @@ class CanvasRenderer implements Renderer {
     canvas.restore();
     final picture = recorder.endRecording();
     return picture.toImageSync(_width.round(), _height.round());
+  }
+
+  /// Deformed pictures' full-frame copies (see _rasterizeImageIntoStageSpace),
+  /// per layer, with what they were made from.
+  final Map<String, ({String sig, ui.Image image})> _warpSources = {};
+
+  ui.Image? _warpSourceOf(ui.Image? decoded, Layer layer) {
+    if (decoded == null) return null;
+    final c = layer.content;
+    final sig = '${identityHashCode(decoded)}|${c.offset}|${c.size}|${layer.crop}|${layer.mirrorX}|${layer.mirrorY}|'
+        '${_width}x$_height';
+    final have = _warpSources[layer.id];
+    if (have != null && have.sig == sig) return have.image;
+    final image = _rasterizeImageIntoStageSpace(decoded, c, layer);
+    if (image == null) return null;
+    // the old one may still be in a frame on its way to the screen.
+    if (have != null) _disposeLater(have.image);
+    _warpSources[layer.id] = (sig: sig, image: image);
+    // layers gone or no longer deformed: theirs go.
+    if (_warpSources.length > 12) {
+      final first = _warpSources.keys.first;
+      _disposeLater(_warpSources.remove(first)!.image);
+    }
+    return image;
   }
 
   // ===== vector text / compound shapes =====
