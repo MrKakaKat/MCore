@@ -63,6 +63,42 @@ void main() {
     expect(banded[11 * w + 20], greaterThan(0.5), reason: 'red stays');
   });
 
+  test('a light halo between an orange object and a dark background: gone, no pale rim left', () {
+    // 60 x 60: dark background; an orange disc (radius 20) with a 2 px
+    // pale halo round it (light, a little green).
+    const w = 60, h = 60;
+    final img = Uint8List(w * h * 4);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final o = (y * w + x) * 4;
+        final r = ((x - 30) * (x - 30) + (y - 30) * (y - 30)).toDouble();
+        final c = r <= 400 ? [220, 130, 70] : r <= 22 * 22 ? [210, 225, 170] : [20, 15, 10];
+        img[o] = c[0];
+        img[o + 1] = c[1];
+        img[o + 2] = c[2];
+        img[o + 3] = 255;
+      }
+    }
+    final ck = ChromaKey(enabled: true, color: '#140f0a', strength: 0.3, softness: 0.05)
+      ..contiguous = true
+      ..seed = [0.01, 0.01]
+      ..edgeDepth = 4
+      ..edgeStrength = 1
+      ..edgeSoftness = 0.3;
+    final out = chromaKeyedCopy(img, w, h, ck);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final o = (y * w + x) * 4;
+        if (out[o + 3] < 128) continue;
+        // whatever still shows: orange-ish, never the pale halo.
+        expect(out[o + 1], lessThan(190), reason: 'pale rim left at $x,$y: ${out.sublist(o, o + 4)}');
+      }
+    }
+    // the middle of the object stays.
+    expect(out[(30 * w + 30) * 4 + 3], 255);
+    expect(out[(30 * w + 30) * 4], 220);
+  });
+
   test('no edge from the connected key (it took nothing): the band does nothing', () {
     final img = image();
     final k = key()
