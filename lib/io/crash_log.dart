@@ -109,7 +109,7 @@ class CrashLog with WidgetsBindingObserver {
   /// never makes a report.
   void note(String text) {
     _notes.add('${DateTime.now().toIso8601String()} ${text.length > 1000 ? text.substring(0, 1000) : text}');
-    while (_notes.length > 5) {
+    while (_notes.length > 8) {
       _notes.removeAt(0);
     }
     _write();

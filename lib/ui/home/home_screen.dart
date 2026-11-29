@@ -139,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'refs': app.project.layers.where((l) => l.content.shape == 'projectRef').length,
           'memory MB': FreezeWatch.memoryMb(),
           'version': appVersion,
+          'contents': app.contentsSummary(),
         };
     // left after editing: a version is kept (see ProjectHistory).
     DateTime? before;

@@ -1298,7 +1298,10 @@ class AppState extends ChangeNotifier {
     final last = _lastTrim;
     // a letting go that freed next to nothing isn't done again soon (it
     // only made everything be drawn again).
-    final wait = _lastTrimFreed < 50 ? const Duration(seconds: 60) : const Duration(seconds: 10);
+    // (little next to what the app takes counts as nothing: the rest is
+    // elsewhere, and every letting go makes the whole frame be worked out
+    // again - heavy itself.)
+    final wait = _lastTrimFreed < math.max(50, mb ~/ 10) ? const Duration(seconds: 60) : const Duration(seconds: 10);
     if (last != null && DateTime.now().difference(last) < wait) return;
     trimMemory('$mb MB taken');
   }
@@ -1329,7 +1332,54 @@ class AppState extends ChangeNotifier {
     renderer.trimMemory(usedSources: directRefs(project), low: true);
     _contextRenderer.trimMemory();
     clearStateCaches();
-    CrashLog.instance?.note('memory: caches let go ($why; held MB: $held)');
+    CrashLog.instance?.note('memory: caches let go ($why; held MB: $held; project: ${contentsSummary()})');
+    // whether letting go helped: the memory a few seconds later.
+    final before = FreezeWatch.memoryMb();
+    Timer(const Duration(seconds: 3), () {
+      if (_disposed) return;
+      final after = FreezeWatch.memoryMb();
+      if (before > 0 && after > 0) CrashLog.instance?.note('memory: $before MB -> $after MB 3 s after letting go');
+    });
+  }
+
+  /// What the project holds, in a line - for a crash report (what can
+  /// make it heavy: long lines, soft strokes, masks, effects, pictures).
+  String contentsSummary() {
+    var lines = 0, points = 0, rawPoints = 0, soft = 0, masks = 0, regions = 0, filtered = 0, pictures = 0, videos = 0;
+    var keyed = 0, texts = 0, compound = 0;
+    final effects = <String, int>{};
+    for (final l in project.layers) {
+      final c = l.content;
+      if (c.lineNodes != null) {
+        lines++;
+        points += c.lineNodes!.length;
+        rawPoints += c.brushRaw?.length ?? 0;
+        if (c.brushSoft > 0) soft++;
+      }
+      if (c.shape == 'image' || c.shape == 'gif') pictures++;
+      if (c.shape == 'video') videos++;
+      if (c.shape == 'text') texts++;
+      if (c.shape == 'compound') compound++;
+      masks += l.masks.where((m) => m.enabled).length;
+      if (l.maskRegions?.enabled ?? false) regions++;
+      if (l.filters.any) filtered++;
+      if (l.chromaKey.enabled) keyed++;
+      for (final e in l.effectStack) {
+        if (e.enabled) effects[e.effectId] = (effects[e.effectId] ?? 0) + 1;
+      }
+    }
+    return [
+      'lines $lines ($points points, $rawPoints drawn, $soft soft)',
+      if (pictures + videos > 0) 'pictures $pictures, videos $videos',
+      if (keyed > 0) 'keyed $keyed',
+      if (texts > 0) 'texts $texts',
+      if (compound > 0) 'merged shapes $compound',
+      if (masks > 0) 'masks $masks',
+      if (regions > 0) 'region masks $regions',
+      if (filtered > 0) 'filtered $filtered',
+      if (effects.isNotEmpty) 'effects ${effects.entries.map((e) => '${e.key} ${e.value}').join(', ')}',
+      'undo steps ${undo.length}',
+    ].join('; ');
   }
 
   /// Renders the frame again (the stage's handle cuts changed size).
