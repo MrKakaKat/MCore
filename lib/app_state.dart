@@ -1045,10 +1045,14 @@ class AppState extends ChangeNotifier {
       final trk = spanPositionTrack(layer, s.tab);
       if (trk != null && hasPathIn(trk, s.a, s.b)) return (layer: layer, trk: trk, a: s.a, b: s.b, line: true);
     }
-    final trk = editTrackOf(layer.transform.anchor);
-    if (trk.keyframes.length < 2) return null;
-    final fs = trk.keyframes.map((k) => k.frame);
-    return (layer: layer, trk: trk, a: fs.reduce(math.min), b: fs.reduce(math.max), line: false);
+    // the whole path: the keys of its position in every layer of keys
+    // (a free move's way lies in one) - its stops included.
+    final base = layer.transform.anchor;
+    final all = [base, for (final al in base.animLayers) if (!al.multiply) al.track];
+    final fs = [for (final t in all) for (final k in t.keyframes) k.frame];
+    if (fs.length < 2) return null;
+    final trk = editTrackOf(base);
+    return (layer: layer, trk: trk.keyframes.length >= 2 ? trk : base, a: fs.reduce(math.min), b: fs.reduce(math.max), line: false);
   }
 
   /// Path: moved as a whole to `to` (px from where it was set out). Live -
@@ -1057,7 +1061,20 @@ class AppState extends ChangeNotifier {
     final t = pathTarget;
     if (t == null) return;
     final d = [to[0] - t.layer.pathOffset[0], to[1] - t.layer.pathOffset[1]];
-    shiftPathKeys(t.trk, t.a, t.b, [d[0] / stageSize.width, d[1] / stageSize.height]);
+    final dd = [d[0] / stageSize.width, d[1] / stageSize.height];
+    if (t.line) {
+      shiftPathKeys(t.trk, t.a, t.b, dd);
+    } else {
+      // the whole way: its own position (keys or plain value) moves, the
+      // layers of keys on it come along.
+      final base = t.layer.transform.anchor;
+      if (base.keyframes.isEmpty) {
+        final v = base.defaultValue as List;
+        base.defaultValue = <double>[(v[0] as num) + dd[0], (v[1] as num) + dd[1], ...v.skip(2).map((x) => (x as num).toDouble())];
+      } else {
+        shiftPathKeys(base, base.keyframes.first.frame, base.keyframes.last.frame, dd);
+      }
+    }
     t.layer.pathOffset = [...to];
     clearStateCaches();
     commitEdit();
@@ -3934,13 +3951,74 @@ class AppState extends ChangeNotifier {
 
   // ===== the object's centre (Movement tab) =====
 
-  /// A tap on the stage sets the selected object's centre.
-  bool pivotPick = false;
+  /// A point picked on the stage for the selected object: 'centre' (the
+  /// point its position stands for, it turns and scales round) or 'turn'
+  /// (the point it turns round); null: none. Its box's corners, sides'
+  /// middles and middle show as handles to tap; a tap elsewhere is a
+  /// point of its own.
+  String? pointPick;
 
-  void setPivotPick(bool on) {
-    pivotPick = on && findLayer(project, selection.selectedLayer) != null;
-    if (pivotPick) stageNotice.value = 'Tap where its centre goes';
+  bool get pivotPick => pointPick == 'centre';
+
+  void setPivotPick(bool on) => setPointPick(on ? 'centre' : null);
+
+  void setPointPick(String? what) {
+    pointPick = what != null && findLayer(project, selection.selectedLayer) != null ? what : null;
+    if (pointPick != null) {
+      stageNotice.value = pointPick == 'centre' ? 'Tap where its centre goes' : 'Tap the point it turns round';
+    }
     notifyListeners();
+  }
+
+  /// The handles shown while picking a point (frame px): its box's
+  /// corners, sides' middles and middle.
+  List<List<double>> pointPickHandles() {
+    final l = findLayer(project, selection.selectedLayer);
+    if (pointPick == null || l == null) return const [];
+    final m = toFrameMatrix(getLayerStateAt(project, l.id, currentFrame).matrix);
+    return [
+      for (final fy in const [0.0, 0.5, 1.0])
+        for (final fx in const [0.0, 0.5, 1.0]) applyAffine(m, layerBoxPoint(l, fx, fy)),
+    ];
+  }
+
+  /// A tap while picking a point: on a handle (within `radius` frame px)
+  /// that point of its box, else the tapped point.
+  void pointPickAt(List<double> p, double radius) {
+    final what = pointPick;
+    if (what == null) return;
+    var best = radius;
+    for (final h in pointPickHandles()) {
+      final d = math.sqrt(math.pow(h[0] - p[0], 2) + math.pow(h[1] - p[1], 2));
+      if (d <= best) {
+        best = d;
+        p = h;
+      }
+    }
+    if (what == 'centre') {
+      pivotPickAt(p);
+      return;
+    }
+    pointPick = null;
+    final l = findLayer(project, selection.selectedLayer);
+    if (l == null) {
+      notifyListeners();
+      return;
+    }
+    final m = toFrameMatrix(getLayerStateAt(project, l.id, currentFrame).matrix);
+    final local = applyAffine(invertAffine(m), p);
+    pushUndo();
+    setRotateOrigin(project, l, local, currentFrame);
+    commitEdit();
+  }
+
+  /// Turns round its own anchor again.
+  void resetRotateOrigin() {
+    final l = findLayer(project, selection.selectedLayer);
+    if (l == null || l.rotateOrigin == null) return;
+    pushUndo();
+    setRotateOrigin(project, l, null, currentFrame);
+    commitEdit();
   }
 
   /// The centre to a point of its box (`fx`, `fy` 0..1).
@@ -3954,7 +4032,7 @@ class AppState extends ChangeNotifier {
 
   /// The centre to frame point `p` (the stage tap).
   void pivotPickAt(List<double> p) {
-    pivotPick = false;
+    pointPick = null;
     final l = findLayer(project, selection.selectedLayer);
     if (l == null) {
       notifyListeners();

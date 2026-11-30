@@ -62,46 +62,65 @@ class _StackOrderFolderState extends State<StackOrderFolder> {
       childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (layer != null)
+        if (layer != null) ...[
           // the stretch under the playhead (between borders) and its place;
           // a border cuts the stretch there in two.
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
-            Text('Here "${layer.name}" stands at', style: const TextStyle(fontSize: 12)),
+          Text('"${layer.name}", ${_stretch(layer, app.currentFrame)}',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Row(children: [
+            const Expanded(
+              child: Text('Its place here (the Layers list\'s number, 1: the bottom)', style: TextStyle(fontSize: 12)),
+            ),
             NumField(
               key: const ValueKey('stack-place'),
-              width: 44,
+              width: 52,
               integer: true,
               value: place.toDouble(),
               onCommit: (v) => app.setStackPlaceHere(layer.id, v.round()),
             ),
-            Text('(${_stretch(layer, app.currentFrame)}; the list\'s numbers, 1: the bottom)',
-                style: const TextStyle(fontSize: 12)),
+          ]),
+          const SizedBox(height: 4),
+          Row(children: [
             // shown or not in this stretch.
-            FilterChip(
-              key: const ValueKey('stack-visible'),
-              avatar: Icon(stackHiddenAt(layer, app.currentFrame) ? Icons.visibility_off : Icons.visibility, size: 16),
-              label: Text(stackHiddenAt(layer, app.currentFrame) ? 'Hidden here' : 'Shown here'),
-              selected: !stackHiddenAt(layer, app.currentFrame),
-              showCheckmark: false,
-              onSelected: (v) => app.setStackHiddenHere(layer.id, !v),
-            ),
-            OutlinedButton.icon(
-              key: const ValueKey('stack-key-add'),
-              icon: const Icon(Icons.diamond_outlined, size: 14),
-              label: const Text('Border here'),
-              onPressed: () => app.addStackBorder(layer.id),
-            ),
-          ]),
-        if (layer != null && layer.stackKeys.isNotEmpty)
-          Wrap(spacing: 4, children: [
-            for (final k in layer.stackKeys)
-              InputChip(
-                key: ValueKey('stack-key-${k.frame}'),
-                label: Text('${layer.startFrame + k.frame}: ${k.hidden ? 'hidden' : k.position}', style: const TextStyle(fontSize: 12)),
-                onPressed: () => app.setFrame(layer.startFrame + k.frame),
-                onDeleted: () => app.removeStackKey(layer.id, k.frame),
+            Expanded(
+              child: FilterChip(
+                key: const ValueKey('stack-visible'),
+                avatar: Icon(stackHiddenAt(layer, app.currentFrame) ? Icons.visibility_off : Icons.visibility, size: 16),
+                label: Text(stackHiddenAt(layer, app.currentFrame) ? 'Hidden here' : 'Shown here'),
+                selected: !stackHiddenAt(layer, app.currentFrame),
+                showCheckmark: false,
+                onSelected: (v) => app.setStackHiddenHere(layer.id, !v),
               ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('stack-key-add'),
+                icon: const Icon(Icons.diamond_outlined, size: 14),
+                label: const Text('Border here'),
+                onPressed: () => app.addStackBorder(layer.id),
+              ),
+            ),
           ]),
+          if (layer.stackKeys.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            const Text('Its borders (tap: go there)', style: TextStyle(fontSize: 11, color: Colors.grey)),
+            Wrap(spacing: 4, runSpacing: 4, children: [
+              for (final k in layer.stackKeys)
+                InputChip(
+                  key: ValueKey('stack-key-${k.frame}'),
+                  label: Text('frame ${layer.startFrame + k.frame}: ${k.hidden ? 'hidden' : 'place ${k.position}'}',
+                      style: const TextStyle(fontSize: 12)),
+                  onPressed: () => app.setFrame(layer.startFrame + k.frame),
+                  onDeleted: () => app.removeStackKey(layer.id, k.frame),
+                ),
+            ]),
+          ],
+          const Divider(height: 16),
+        ],
+        if (keyed.isNotEmpty)
+          const Text('Layers that change their order', style: TextStyle(fontSize: 11, color: Colors.grey)),
         if (keyed.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 4),

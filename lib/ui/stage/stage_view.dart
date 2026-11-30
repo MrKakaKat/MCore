@@ -200,6 +200,7 @@ class _StageViewState extends State<StageView> {
             unitOverlay: _unitOverlay(),
             cropLine: _cropLine(selectedLayer),
             mirrorLine: widget.app.mirrorLine,
+            pickHandles: widget.app.pointPickHandles(),
           ),
         ),
       ),
@@ -819,6 +820,7 @@ class _StageCustomPainter extends CustomPainter {
     this.unitOverlay = const [],
     this.cropLine,
     this.mirrorLine,
+    this.pickHandles = const [],
     required this.contentPicture,
     this.contentImage,
     required this.frameWidth,
@@ -858,11 +860,13 @@ class _StageCustomPainter extends CustomPainter {
       unitOverlay: unitOverlay,
       cropLine: cropLine,
       mirrorLine: mirrorLine,
+      pickHandles: pickHandles,
     );
   }
 
   final CropLineOverlay? cropLine;
   final List<List<double>>? mirrorLine;
+  final List<List<double>> pickHandles;
 
   final List<PhysicsContact> physicsContacts;
 

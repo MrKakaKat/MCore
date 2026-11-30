@@ -281,22 +281,41 @@ class KeyframesEditorView extends StatelessWidget {
   Widget _keyframeActionsRow(BuildContext context, Layer layer) {
     final localFrame = localFrameOf(layer, app.currentFrame);
     final allKeyed = allTracksKeyedAt(layer, localFrame);
-    // (the tools wrap onto a second line on a narrow screen)
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final masterEase = allKeyed ? _masterEaseTrack(layer, localFrame) : null;
+    final picked = kfSelectedFrames.isNotEmpty;
+    // one tool: its icon and a word, so what each does is plain.
+    Widget tool(IconData icon, String label, VoidCallback? onPressed, {Key? key, String? tooltip, bool on = false}) =>
+        Tooltip(
+          message: tooltip ?? label,
+          child: OutlinedButton.icon(
+            key: key,
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+              backgroundColor: on ? Theme.of(context).colorScheme.primaryContainer : null,
+            ),
+            onPressed: onPressed,
+            icon: Icon(icon, size: 16),
+            label: Text(label, style: const TextStyle(fontSize: 12)),
+          ),
+        );
+    Widget group(String title, List<Widget> tools) => Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+            const SizedBox(height: 2),
+            Wrap(spacing: 6, runSpacing: 4, children: tools),
+          ]),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Keyframes', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(width: 8),
-        // a "master key" that records every parameter of the object at the
-        // current frame at once; pressing it again on a fully keyed frame
-        // removes those keys.
-        IconButton(
-          icon: Icon(allKeyed ? Icons.key : Icons.key_outlined, size: 18,
-              color: allKeyed ? Theme.of(context).colorScheme.primary : null),
-          tooltip: allKeyed
-              ? 'remove the keys of all parameters at this frame'
-              : 'key all parameters at this frame',
-          onPressed: () {
+        group('At the playhead', [
+          // a "master key": every parameter keyed here at once (again:
+          // those keys go).
+          tool(allKeyed ? Icons.key : Icons.key_outlined, allKeyed ? 'Unkey all' : 'Key all', () {
             app.pushUndo();
             if (allKeyed) {
               unkeyAllTracks(layer, localFrame);
@@ -305,65 +324,47 @@ class KeyframesEditorView extends StatelessWidget {
             }
             app.commitEdit();
           },
-          visualDensity: VisualDensity.compact,
-        ),
-        // the master key's one ease: every parameter's transition into it.
-        // the shared ease (all parameters at a multi-key) - by the
-        // multi-key button; each parameter has its own below.
-        IconButton(
-          key: const ValueKey('master-key-ease'),
-          icon: const Icon(Icons.show_chart, size: 18),
-          tooltip: allKeyed && _masterEaseTrack(layer, localFrame) != null
-              ? 'ease of the multi-key here (all parameters)'
-              : 'ease of a multi-key: put the playhead on one',
-          onPressed: allKeyed && _masterEaseTrack(layer, localFrame) != null
-              ? () {
-                  final (trk, seg) = _masterEaseTrack(layer, localFrame)!;
-                  openEase(context, app: app, track: trk, componentCount: trk.defaultValue is List ? 2 : 1, segment: seg, shared: true);
-                }
-              : null,
-          visualDensity: VisualDensity.compact,
-        ),
-        // ordinary keys made multi-keys (every parameter keyed there).
-        IconButton(
-          key: const ValueKey('make-multi-keys'),
-          icon: const Icon(Icons.layers_outlined, size: 18),
-          tooltip: kfSelectedFrames.isNotEmpty
-              ? 'make the selected keys multi-keys (all parameters)'
-              : 'make all its keys multi-keys (all parameters)',
-          onPressed: app.makeSelectedMultiKeys,
-          visualDensity: VisualDensity.compact,
-        ),
-        // a border: the values jump at the key (no animation into it).
-        IconButton(
-          key: const ValueKey('border-keys'),
-          icon: const Icon(Icons.vertical_split_outlined, size: 18),
-          tooltip: kfSelectedFrames.isNotEmpty
-              ? 'border: the selected keys jump, no animation into them (again: animated)'
-              : 'border at the playhead: every parameter jumps here (again: animated)',
-          onPressed: app.toggleBorderKeys,
-          visualDensity: VisualDensity.compact,
-        ),
-        IconButton(
-          icon: const Icon(Icons.copy, size: 18),
-          tooltip: 'copy selected keyframes',
-          onPressed: kfSelectedFrames.isEmpty ? null : app.copySelectedKfs,
-          visualDensity: VisualDensity.compact,
-        ),
-        // the selected key cluster, mirrored so the animation plays back the
-        // other way, placed right after it.
-        IconButton(
-          icon: const Icon(Icons.u_turn_left, size: 18),
-          tooltip: 'reverse: add a mirrored copy after the selected keys',
-          onPressed: kfSelectedFrames.isEmpty ? null : app.reverseSelectedKfs,
-          visualDensity: VisualDensity.compact,
-        ),
-        IconButton(
-          icon: const Icon(Icons.paste, size: 18),
-          tooltip: 'paste keyframes at current frame',
-          onPressed: app.pasteKfsAtCurrentFrame,
-          visualDensity: VisualDensity.compact,
-        ),
+              key: const ValueKey('key-all-here'),
+              on: allKeyed,
+              tooltip: allKeyed ? 'remove the keys of all parameters at this frame' : 'key all parameters at this frame'),
+          // the multi-key's one ease: every parameter's transition into it.
+          tool(
+              Icons.show_chart,
+              'Ease',
+              masterEase == null
+                  ? null
+                  : () {
+                      final (trk, seg) = masterEase;
+                      openEase(context,
+                          app: app, track: trk, componentCount: trk.defaultValue is List ? 2 : 1, segment: seg, shared: true);
+                    },
+              key: const ValueKey('master-key-ease'),
+              tooltip: masterEase != null
+                  ? 'ease of the multi-key here (all parameters)'
+                  : 'ease of a multi-key: put the playhead on one'),
+          // a border: the values jump at the key (no animation into it).
+          tool(Icons.vertical_split_outlined, 'Border', app.toggleBorderKeys,
+              key: const ValueKey('border-keys'),
+              tooltip: picked
+                  ? 'border: the selected keys jump, no animation into them (again: animated)'
+                  : 'border at the playhead: every parameter jumps here (again: animated)'),
+        ]),
+        group(picked ? 'The selected keys' : 'Keys', [
+          // ordinary keys made multi-keys (every parameter keyed there).
+          tool(Icons.layers_outlined, 'Multi-keys', app.makeSelectedMultiKeys,
+              key: const ValueKey('make-multi-keys'),
+              tooltip: picked
+                  ? 'make the selected keys multi-keys (all parameters)'
+                  : 'make all its keys multi-keys (all parameters)'),
+          tool(Icons.copy, 'Copy', picked ? app.copySelectedKfs : null,
+              key: const ValueKey('copy-keys'), tooltip: 'copy the selected keys'),
+          tool(Icons.paste, 'Paste', app.pasteKfsAtCurrentFrame,
+              key: const ValueKey('paste-keys'), tooltip: 'paste the copied keys at the playhead'),
+          // the selected key cluster, mirrored so the animation plays back
+          // the other way, placed right after it.
+          tool(Icons.u_turn_left, 'Reverse', picked ? app.reverseSelectedKfs : null,
+              key: const ValueKey('reverse-keys'), tooltip: 'reverse: add a mirrored copy after the selected keys'),
+        ]),
       ],
     );
   }

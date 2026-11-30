@@ -57,6 +57,9 @@ void main() {
   testWidgets('the move-layer-to-frame field (Timeline tab) moves the selected layer\'s startFrame', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: TimelineRowsView(app: app))));
     await tester.pumpAndSettle();
+    // (in "Timeline settings", at the bottom of the tab)
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('move-layer-to-frame')), 200);
+    await tester.pumpAndSettle();
 
     await tester.enterText(
         find.descendant(of: find.byKey(const ValueKey('move-layer-to-frame')), matching: find.byType(TextField)), '33');

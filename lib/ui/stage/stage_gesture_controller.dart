@@ -935,8 +935,8 @@ class StageGestureController {
       return;
     }
     // the object's centre: where the tap is.
-    if (app.pivotPick) {
-      app.pivotPickAt([fp.dx, fp.dy]);
+    if (app.pointPick != null) {
+      app.pointPickAt([fp.dx, fp.dy], camera.radiusInFrameSpace(18));
       onNeedsRepaint();
       return;
     }

@@ -35,9 +35,8 @@ void main() {
   testWidgets('Keyframes tab: reverse adds a mirrored copy after the selection and selects it', (tester) async {
     layer.transform.rotation.keyframes.addAll([Keyframe(frame: 10, value: 5.0), Keyframe(frame: 40, value: 15.0)]);
     await pump(tester, KeyframesEditorView(app: app));
-    final button = find.byTooltip('reverse: add a mirrored copy after the selected keys');
-    expect(tester.widget<IconButton>(find.ancestor(of: button, matching: find.byType(IconButton)).first).onPressed, isNull,
-        reason: 'nothing selected yet');
+    final button = find.byKey(const ValueKey('reverse-keys'));
+    expect(tester.widget<ButtonStyleButton>(button).onPressed, isNull, reason: 'nothing selected yet');
 
     kfSelectedFrames = {10, 40};
     app.commitEdit();

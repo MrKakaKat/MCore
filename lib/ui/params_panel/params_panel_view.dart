@@ -74,15 +74,10 @@ class ParamsPanelView extends StatelessWidget {
           padding: const EdgeInsets.all(8),
           children: [
             // first: any change goes to every key alike.
-            SwitchListTile(
+            _switchRow(
               key: const ValueKey('key-edit-all'),
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              contentPadding: const EdgeInsets.only(left: 4),
-              title: const Text('Edit the whole object', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              subtitle: const Text(
-                  'any change (scale, place, an effect...) goes to all its keys alike - the animation stays as it is',
-                  style: TextStyle(fontSize: 11)),
+              title: 'Edit the whole object',
+              subtitle: 'a change goes to all its keys alike',
               value: layer.editAll,
               onChanged: (v) {
                 app.pushUndo();
@@ -91,35 +86,41 @@ class ParamsPanelView extends StatelessWidget {
               },
             ),
             _pickSeveral(context),
-            // the box drawn in to what shows (a picture's empty margins go).
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                key: const ValueKey('fit-contour'),
-                onPressed: () async {
-                  final ok = await app.fitBoxToContour(layer.id);
-                  if (!ok && context.mounted) {
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(const SnackBar(content: Text('No contour to fit to yet')));
-                  }
-                },
-                icon: const Icon(Icons.fit_screen_outlined, size: 18),
-                label: const Text('Fit to the contour'),
-              ),
-            ),
-            // the box to the shape's own points (corners, a line's points).
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                key: const ValueKey('fit-points'),
-                onPressed: () {
-                  if (!app.fitBoxToPoints(layer.id)) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No points to fit to')));
-                  }
-                },
-                icon: const Icon(Icons.polyline_outlined, size: 18),
-                label: const Text('Fit to the points'),
-              ),
+            // the box drawn in to what shows (a picture's empty margins go),
+            // or to the shape's own points.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('fit-contour'),
+                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: () async {
+                      final ok = await app.fitBoxToContour(layer.id);
+                      if (!ok && context.mounted) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(const SnackBar(content: Text('No contour to fit to yet')));
+                      }
+                    },
+                    icon: const Icon(Icons.fit_screen_outlined, size: 18),
+                    label: const Text('Fit to contour', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('fit-points'),
+                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: () {
+                      if (!app.fitBoxToPoints(layer.id)) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No points to fit to')));
+                      }
+                    },
+                    icon: const Icon(Icons.polyline_outlined, size: 18),
+                    label: const Text('Fit to points', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ]),
             ),
             _parentSelector(context, layer),
             // its way's settings inside its fold: the free move's way (and
@@ -177,29 +178,48 @@ class ParamsPanelView extends StatelessWidget {
     app.commitEdit();
   }
 
-  /// Stage taps pick several layers (and the selection rectangle).
-  Widget _pickSeveral(BuildContext context) => // stage taps pick several layers (and the selection rectangle).
-      Row(children: [
+  /// One switch line of the tab's top (same look for all of them).
+  Widget _switchRow(
+      {required Key key,
+      required String title,
+      String? subtitle,
+      required bool value,
+      required ValueChanged<bool> onChanged,
+      Widget? trailing}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(children: [
         Expanded(
-          child: SwitchListTile(
-            key: const ValueKey('stage-multi-select'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(app.selectedGroup.length > 1
-                ? 'Pick several on the stage (${app.selectedGroup.length} selected)'
-                : 'Pick several on the stage'),
-            value: app.stageMultiSelect,
-            onChanged: (v) => app.setAppPreference('stageMultiSelect', v),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              if (subtitle != null) Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+            ]),
           ),
         ),
+        if (trailing != null) trailing,
+        Switch(key: key, value: value, onChanged: onChanged),
+      ]),
+    );
+  }
+
+  /// Stage taps pick several layers (and the selection rectangle).
+  Widget _pickSeveral(BuildContext context) => _switchRow(
+        key: const ValueKey('stage-multi-select'),
+        title: 'Pick several on the stage',
+        subtitle: app.selectedGroup.length > 1 ? '${app.selectedGroup.length} selected' : null,
+        value: app.stageMultiSelect,
+        onChanged: (v) => app.setAppPreference('stageMultiSelect', v),
         // the selection rectangle and what it picks.
-        IconButton(
+        trailing: IconButton(
           key: const ValueKey('marquee-settings'),
           icon: Icon(app.marqueeMode ? Icons.highlight_alt : Icons.select_all, size: 20),
           tooltip: 'select with a rectangle: options',
+          visualDensity: VisualDensity.compact,
           onPressed: () => showMarqueeSettingsDialog(context, app),
         ),
-      ]);
+      );
 
   /// Sets the selected layer's value - with several selected, the others
   /// follow: a move / turn / resize like on the stage (keeping the group's
@@ -322,17 +342,12 @@ class ParamsPanelView extends StatelessWidget {
       ),
     );
     // right under the field: whether linking keeps the layer where it is.
-    final keepPlace = Padding(
-      padding: const EdgeInsets.only(left: 56),
-      child: Row(children: [
-        const Expanded(
-            child: Text('Keep its place when linked', style: TextStyle(fontSize: 12))),
-        Switch(
-          key: const ValueKey('parent-keep-place'),
-          value: app.parentKeepsPlace,
-          onChanged: (v) => app.setAppPreference('parentKeepsPlace', v),
-        ),
-      ]),
+    final keepPlace = _switchRow(
+      key: const ValueKey('parent-keep-place'),
+      title: 'Keep its place when linked',
+      subtitle: 'off: it moves with its own numbers counted from the parent',
+      value: app.parentKeepsPlace,
+      onChanged: (v) => app.setAppPreference('parentKeepsPlace', v),
     );
     final head = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [selector, keepPlace]);
     if (!hasMore || !parentOpen) return head;
@@ -568,55 +583,15 @@ class ParamsPanelView extends StatelessWidget {
     );
   }
 
-  /// Rotation's own fold: the point it turns round - its middle, a side's
-  /// middle or a corner (tap the picked one again: back to its anchor).
-  Widget _rotatePivot(Layer layer) {
-    final b = shapeBoundingBox(layer.content);
-    final ro = layer.rotateOrigin;
-    List<double> at(double fx, double fy) => [b.minX + (b.maxX - b.minX) * fx, b.minY + (b.maxY - b.minY) * fy];
-    bool picked(double fx, double fy) {
-      final q = at(fx, fy);
-      // none of its own: its anchor - the middle when that is where it is.
-      if (ro == null) return q[0].abs() < 1e-6 && q[1].abs() < 1e-6;
-      return (q[0] - ro[0]).abs() < 1e-6 && (q[1] - ro[1]).abs() < 1e-6;
-    }
-
-    Widget dot(double fx, double fy) => SizedBox(
-          width: 24,
-          height: 24,
-          child: IconButton(
-            key: ValueKey('rotate-pivot-$fx-$fy'),
-            padding: EdgeInsets.zero,
-            iconSize: 11,
-            tooltip: 'turn round here',
-            icon: Icon(picked(fx, fy) ? Icons.circle : Icons.circle_outlined),
-            onPressed: () {
-              app.pushUndo();
-              setRotateOrigin(app.project, layer, picked(fx, fy) ? null : at(fx, fy), app.currentFrame);
-              app.commitEdit();
-            },
-          ),
-        );
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(children: [
-        const Text('Turns round', style: TextStyle(fontSize: 13)),
-        const SizedBox(width: 8),
-        DecoratedBox(
-          decoration: BoxDecoration(border: Border.all(color: Colors.grey.withOpacity(0.5))),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final fy in const [0.0, 0.5, 1.0])
-              Row(mainAxisSize: MainAxisSize.min, children: [for (final fx in const [0.0, 0.5, 1.0]) dot(fx, fy)]),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(ro == null ? 'its centre (anchor)' : 'a point of its own',
-              style: const TextStyle(fontSize: 12, color: Colors.grey)),
-        ),
-      ]),
-    );
-  }
+  /// Rotation's own fold: the point it turns round, picked on the stage
+  /// (its box's handles or any point); back to its centre.
+  Widget _rotatePivot(Layer layer) => PointPickButton(
+        app: app,
+        what: 'turn',
+        label: 'Turns round: pick on the stage',
+        status: layer.rotateOrigin == null ? 'turns round its centre' : 'turns round a point of its own',
+        onReset: layer.rotateOrigin == null ? null : app.resetRotateOrigin,
+      );
 
   /// shared.js's makeParam: an "ease" button next to every param's
   /// keyframe toggle, gated on `trk.keyframes.length >= 2` (a single

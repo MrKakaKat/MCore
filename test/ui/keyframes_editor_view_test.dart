@@ -23,6 +23,10 @@ void main() {
   });
 
   Future<void> pumpView(WidgetTester tester) async {
+    // tall enough for the tools and the parameters below them.
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     app.showKeyParams = true; // the parameters with keys, opened
     await tester.pumpWidget(
       MaterialApp(
@@ -108,14 +112,14 @@ void main() {
 
   testWidgets('copy button is disabled with no keyframe selection, enabled once something is selected', (tester) async {
     await pumpView(tester);
-    final copyButtonFinder = find.widgetWithIcon(IconButton, Icons.copy);
-    expect(tester.widget<IconButton>(copyButtonFinder).onPressed, isNull);
+    final copyButtonFinder = find.byKey(const ValueKey('copy-keys'));
+    expect(tester.widget<ButtonStyleButton>(copyButtonFinder).onPressed, isNull);
 
     kfSelectedFrames = {10};
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: KeyframesEditorView(app: app))));
     await tester.pump();
 
-    expect(tester.widget<IconButton>(copyButtonFinder).onPressed, isNotNull);
+    expect(tester.widget<ButtonStyleButton>(copyButtonFinder).onPressed, isNotNull);
   });
 
   testWidgets('paste button pastes the copied keyframes at the current frame', (tester) async {
@@ -126,7 +130,7 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: KeyframesEditorView(app: app))));
     await tester.pump();
-    await tester.tap(find.widgetWithIcon(IconButton, Icons.paste));
+    await tester.tap(find.byKey(const ValueKey('paste-keys')));
     await tester.pump();
 
     expect(layer.transform.rotation.keyframes.map((k) => k.frame), contains(100));

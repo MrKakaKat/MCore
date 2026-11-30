@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:movement_core/movement_core.dart';
 
 import '../../app_state.dart';
+import '../common/fold_group.dart';
 import '../common/hint.dart';
 import '../common/num_field.dart';
 import '../common/no_layer.dart';
@@ -53,21 +54,21 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
           onChanged: app.setTimeRangeEnabled,
         ),
         if (r != null)
-        Row(children: [
-          Expanded(child: Text('${r.a} - ${r.b}')),
-          IconButton(
-            key: const ValueKey('range-start'),
-            icon: const Icon(Icons.first_page, size: 18),
-            tooltip: 'range starts at the playhead',
-            onPressed: () => app.setTimeRangeEdge(start: true),
-          ),
-          IconButton(
-            key: const ValueKey('range-end'),
-            icon: const Icon(Icons.last_page, size: 18),
-            tooltip: 'range ends at the playhead',
-            onPressed: () => app.setTimeRangeEdge(start: false),
-          ),
-        ]),
+          Row(children: [
+            Expanded(child: Text('${r.a} - ${r.b}')),
+            IconButton(
+              key: const ValueKey('range-start'),
+              icon: const Icon(Icons.first_page, size: 18),
+              tooltip: 'range starts at the playhead',
+              onPressed: () => app.setTimeRangeEdge(start: true),
+            ),
+            IconButton(
+              key: const ValueKey('range-end'),
+              icon: const Icon(Icons.last_page, size: 18),
+              tooltip: 'range ends at the playhead',
+              onPressed: () => app.setTimeRangeEdge(start: false),
+            ),
+          ]),
         if (r != null) ...[
           Text('${layersInRange(app.project, r.a, r.b).length} layers in it', style: const TextStyle(fontSize: 11)),
           Wrap(spacing: 6, children: [
@@ -98,7 +99,6 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
             ),
           ]),
         ],
-        const Divider(),
       ],
     );
   }
@@ -153,12 +153,18 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
         if (t == null)
           const Hint('Two position keys or more make a path - then it can be moved, turned and sized here as a whole')
         else ...[
-          param('move', 'move px', [...layer.pathOffset],
-              const ParamScale.ruler(unitsPerPixel: 0.5, minorTick: 10, majorTick: 50, decimals: 1), app.movePathTo, [0, 0]),
+          param(
+              'move',
+              'move px',
+              [...layer.pathOffset],
+              const ParamScale.ruler(unitsPerPixel: 0.5, minorTick: 10, majorTick: 50, decimals: 1),
+              app.movePathTo,
+              [0, 0]),
           param('turn', 'turn', [layer.pathTurn], ParamScale.degrees, (v) => app.turnPathTo(v.first), [0]),
           param('size', 'size ×', [layer.pathScale], const ParamScale.slider(0.1, 4, decimals: 2),
               (v) => app.scalePathTo(v.first.clamp(0.05, 100).toDouble()), [1]),
-          const Hint('Turn and size go round the path\'s middle. A key line selected in the expanded keys: only its stretch'),
+          const Hint(
+              'Turn and size go round the path\'s middle. A key line selected in the expanded keys: only its stretch'),
         ],
       ],
     );
@@ -193,10 +199,11 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
   List<Widget> _bindRows(Layer layer) {
     final entries = bindableEntries(layer);
     if (entries.isEmpty) return const [];
-    final others = [for (final l in app.project.layers) if (l.id != layer.id) l];
+    final others = [
+      for (final l in app.project.layers)
+        if (l.id != layer.id) l
+    ];
     return [
-      const Divider(height: 24),
-      const Text('Works only while another layer is there', style: TextStyle(fontWeight: FontWeight.bold)),
       const Hint('An effect, a filter or a match of this layer acts only where the layer picked runs on the '
           'timeline - the rest of the time it is off. Its own range (the lines under the layer) counts too.'),
       for (final (id, label) in entries)
@@ -211,7 +218,8 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
               items: [
                 const DropdownMenuItem<String?>(value: null, child: Text('Always')),
                 for (final l in others)
-                  DropdownMenuItem<String?>(value: l.id, child: Text('While ${l.name}', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem<String?>(
+                      value: l.id, child: Text('While ${l.name}', overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => app.bindEffect(layer.id, id, v),
             ),
@@ -220,45 +228,43 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
     ];
   }
 
+  /// The whole timeline's settings (shown with or without a layer).
   List<Widget> _general() => [
-            // the selected layer's start (any frame) and the whole clip's
-            // length.
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text('Move layer to frame:', style: TextStyle(fontSize: 12)),
-                SizedBox(
-                  width: 72,
-                  child: NumField(
-                    key: const ValueKey('move-layer-to-frame'),
-                    value: (findLayer(app.project, app.selection.selectedLayer)?.startFrame ?? 0).toDouble(),
-                    integer: true,
-                    onCommit: (v) => app.moveSelectedLayerToFrame(v.round()),
-                  ),
+        FoldGroup(
+          id: 'timeline-range',
+          title: 'Range',
+          inUse: app.timeRange != null,
+          children: [_rangeSection()],
+        ),
+        FoldGroup(
+          id: 'timeline-settings',
+          title: 'Timeline settings',
+          children: [
+            Row(children: [
+              const Expanded(child: Text('Move the layer to frame', style: TextStyle(fontSize: 12))),
+              SizedBox(
+                width: 72,
+                child: NumField(
+                  key: const ValueKey('move-layer-to-frame'),
+                  value: (findLayer(app.project, app.selection.selectedLayer)?.startFrame ?? 0).toDouble(),
+                  integer: true,
+                  onCommit: (v) => app.moveSelectedLayerToFrame(v.round()),
                 ),
-              ],
-            ),
+              ),
+            ]),
             const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text('Clip length:', style: TextStyle(fontSize: 12)),
-                SizedBox(
-                  width: 72,
-                  child: NumField(
-                    key: const ValueKey('clip-length'),
-                    value: app.maxFrame.toDouble(),
-                    onCommit: (v) => app.setMaxFrame(v.round()),
-                    integer: true,
-                  ),
+            Row(children: [
+              const Expanded(child: Text('Clip length (frames)', style: TextStyle(fontSize: 12))),
+              SizedBox(
+                width: 72,
+                child: NumField(
+                  key: const ValueKey('clip-length'),
+                  value: app.maxFrame.toDouble(),
+                  onCommit: (v) => app.setMaxFrame(v.round()),
+                  integer: true,
                 ),
-              ],
-            ),
-            const Divider(height: 16),
-            _rangeSection(),
+              ),
+            ]),
             SwitchListTile(
               key: const ValueKey('keep-keys-across-layers'),
               dense: true,
@@ -278,6 +284,8 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
               value: loopExtendedVideos,
               onChanged: (v) => app.setAppPreference('loopExtendedVideos', v),
             ),
+          ],
+        ),
       ];
 
   Widget _snapSection() => Column(
@@ -328,9 +336,7 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
         final end = layer.startFrame + layer.durationFrames;
         final candidates = <int>[
           for (var r = 0; r < rows.length; r++)
-            if (r != own &&
-                timelineRowGaps(rows[r]).any((g) => g.$1 < end && g.$2 > layer.startFrame))
-              r
+            if (r != own && timelineRowGaps(rows[r]).any((g) => g.$1 < end && g.$2 > layer.startFrame)) r
         ];
         // lay over: any other row with layers where this layer is.
         final overlayRows = <int>[
@@ -346,150 +352,177 @@ class _TimelineRowsViewState extends State<TimelineRowsView> {
         return ListView(
           padding: const EdgeInsets.all(8),
           children: [
-            // range, kept keys, snapping, video loop: always here.
-            ..._general(),
-            _pathSection(),
-            const Divider(height: 16),
-            Text(layer.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text(
-              'Row ${own + 1} of ${rows.length}'
-              '${mates.isEmpty ? '' : ' - shared with ${mates.map((l) => l.name).join(', ')}'}',
-              style: const TextStyle(fontSize: 12),
+            // the layer: its name and row.
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 6),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(layer.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  'Row ${own + 1} of ${rows.length}'
+                  '${mates.isEmpty ? '' : ' - shared with ${mates.map((l) => l.name).join(', ')}'}',
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              ]),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
+            FoldGroup(
+              id: 'timeline-path',
+              title: 'Path (move, turn, size)',
+              inUse: app.pathTarget != null,
+              children: [_pathSection()],
+            ),
+            FoldGroup(
+              id: 'timeline-rows',
+              title: 'Rows and pieces',
+              initiallyOpen: true,
               children: [
-                // the piece after it on its row: one layer again.
-                Builder(builder: (_) {
-                  final next = nextJoinable(app.project, layer);
-                  return OutlinedButton.icon(
-                    key: const ValueKey('join-next-piece'),
-                    onPressed: next == null ? null : () => app.joinWithNext(layer.id),
-                    icon: const Icon(Icons.call_merge, size: 18),
-                    label: Text(next == null ? 'Join with the next piece' : 'Join with ${next.name}'),
-                  );
-                }),
-                // the layer under it: its parameters and keys added in.
-                Builder(builder: (context) {
-                  final below = app.layerBelow(layer.id);
-                  return OutlinedButton.icon(
-                    key: const ValueKey('take-from-below'),
-                    onPressed: below == null
-                        ? null
-                        : () {
-                            if (!app.takeFromLayerBelow(layer.id)) {
-                              ScaffoldMessenger.of(context)
-                                  .showSnackBar(SnackBar(content: Text('Nothing new to take from ${below.name}')));
-                            }
-                          },
-                    icon: const Icon(Icons.download_for_offline_outlined, size: 18),
-                    label: Text(below == null ? 'Take from the layer below' : 'Take params and keys from ${below.name}'),
-                  );
-                }),
-                OutlinedButton.icon(
-                  onPressed: fits(own - 1) ? () => app.joinNeighbourRow(layer.id, up: true) : null,
-                  icon: const Icon(Icons.vertical_align_top, size: 18),
-                  label: const Text('Into row above'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    // the piece after it on its row: one layer again.
+                    Builder(builder: (_) {
+                      final next = nextJoinable(app.project, layer);
+                      return OutlinedButton.icon(
+                        key: const ValueKey('join-next-piece'),
+                        onPressed: next == null ? null : () => app.joinWithNext(layer.id),
+                        icon: const Icon(Icons.call_merge, size: 18),
+                        label: Text(next == null ? 'Join with the next piece' : 'Join with ${next.name}'),
+                      );
+                    }),
+                    // the layer under it: its parameters and keys added in.
+                    Builder(builder: (context) {
+                      final below = app.layerBelow(layer.id);
+                      return OutlinedButton.icon(
+                        key: const ValueKey('take-from-below'),
+                        onPressed: below == null
+                            ? null
+                            : () {
+                                if (!app.takeFromLayerBelow(layer.id)) {
+                                  ScaffoldMessenger.of(context)
+                                      .showSnackBar(SnackBar(content: Text('Nothing new to take from ${below.name}')));
+                                }
+                              },
+                        icon: const Icon(Icons.download_for_offline_outlined, size: 18),
+                        label: Text(
+                            below == null ? 'Take from the layer below' : 'Take params and keys from ${below.name}'),
+                      );
+                    }),
+                    OutlinedButton.icon(
+                      onPressed: fits(own - 1) ? () => app.joinNeighbourRow(layer.id, up: true) : null,
+                      icon: const Icon(Icons.vertical_align_top, size: 18),
+                      label: const Text('Into row above'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: fits(own + 1) ? () => app.joinNeighbourRow(layer.id, up: false) : null,
+                      icon: const Icon(Icons.vertical_align_bottom, size: 18),
+                      label: const Text('Into row below'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: mates.isEmpty ? null : () => app.takeOwnRow(layer.id),
+                      icon: const Icon(Icons.call_split, size: 18),
+                      label: const Text('Own row'),
+                    ),
+                  ],
                 ),
-                OutlinedButton.icon(
-                  onPressed: fits(own + 1) ? () => app.joinNeighbourRow(layer.id, up: false) : null,
-                  icon: const Icon(Icons.vertical_align_bottom, size: 18),
-                  label: const Text('Into row below'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: mates.isEmpty ? null : () => app.takeOwnRow(layer.id),
-                  icon: const Icon(Icons.call_split, size: 18),
-                  label: const Text('Own row'),
-                ),
+                const Hint('Take from below: what the layer under it has and this one lacks (keys, values, effects) is '
+                    'added in. A row takes a layer only where it has free time - or drag its handle onto another row.'),
               ],
             ),
-            const Hint('Take from the layer below: every parameter and key of the layer drawn under this one is added '
-                'in - keys on frames this one has none, values it has not set, effects it lacks. Nothing it has goes.'),
-            const Hint('A row takes a layer only where it has free time. On the timeline, drag the '
-              'handle on the right onto the middle of another row to put the layer into it, '
-              'or between rows to give it a row of its own. In a shared row a layer stops at '
-              'its neighbours when moved or trimmed.'),
-            ..._bindRows(layer),
-            const Divider(height: 24),
-            SwitchListTile(
-              key: const ValueKey('loop-switch'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Loop', style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: hint('Repeat this layer after its end'),
-              value: layer.loopEnabled,
-              onChanged: (v) => app.setLayerLoop(layer.id, enabled: v, until: layer.loopUntil),
-            ),
-            if (layer.loopEnabled)
-              Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  ChoiceChip(
-                    label: const Text('To the end'),
-                    selected: layer.loopUntil == null,
-                    onSelected: (_) => app.setLayerLoop(layer.id, enabled: true),
+            FoldGroup(
+              id: 'timeline-loop',
+              title: 'Loop',
+              inUse: layer.loopEnabled,
+              children: [
+                SwitchListTile(
+                  key: const ValueKey('loop-switch'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Loop', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: hint('Repeat this layer after its end'),
+                  value: layer.loopEnabled,
+                  onChanged: (v) => app.setLayerLoop(layer.id, enabled: v, until: layer.loopUntil),
+                ),
+                if (layer.loopEnabled)
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('To the end'),
+                        selected: layer.loopUntil == null,
+                        onSelected: (_) => app.setLayerLoop(layer.id, enabled: true),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Until frame'),
+                        selected: layer.loopUntil != null,
+                        onSelected: (_) => app.setLayerLoop(layer.id,
+                            enabled: true,
+                            until: layer.loopUntil ??
+                                (app.currentFrame > end ? app.currentFrame : end + layer.durationFrames)),
+                      ),
+                      if (layer.loopUntil != null)
+                        NumField(
+                          key: const ValueKey('loop-until'),
+                          value: layer.loopUntil!.toDouble(),
+                          integer: true,
+                          onCommit: (v) => app.setLayerLoop(layer.id, enabled: true, until: math.max(end, v.round())),
+                        ),
+                    ],
                   ),
-                  ChoiceChip(
-                    label: const Text('Until frame'),
-                    selected: layer.loopUntil != null,
-                    onSelected: (_) => app.setLayerLoop(layer.id,
-                        enabled: true,
-                        until: layer.loopUntil ??
-                            (app.currentFrame > end ? app.currentFrame : end + layer.durationFrames)),
-                  ),
-                  if (layer.loopUntil != null)
-                    NumField(
-                      key: const ValueKey('loop-until'),
-                      value: layer.loopUntil!.toDouble(),
-                      integer: true,
-                      onCommit: (v) => app.setLayerLoop(layer.id, enabled: true, until: math.max(end, v.round())),
-                    ),
-                ],
-              ),
-            const Divider(height: 24),
-            const Text('Fill the gaps / lay over a row', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            if (candidates.isEmpty && overlayRows.isEmpty)
-              const Text('No other row has layers or gaps where this layer is.', style: TextStyle(fontSize: 12))
-            else ...[
-              DropdownButton<int>(
-                isExpanded: true,
-                value: picked,
-                items: [
-                  for (final r in choices)
-                    DropdownMenuItem(
-                      value: r,
-                      child: Text('Row ${r + 1}: ${_rowLabel(rows[r])}', overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (r) {
-                  if (r != null) setState(() => _targetLayerId = rows[r].first.id);
-                },
-              ),
-              const SizedBox(height: 4),
-              FilledButton.icon(
-                onPressed: target == null ? null : () => app.fillRowGapsWith(layer.id, target),
-                icon: const Icon(Icons.format_indent_increase, size: 18),
-                label: const Text('Fill gaps with this layer'),
-              ),
-            ],
-            const SizedBox(height: 4),
-            OutlinedButton.icon(
-              key: const ValueKey('overlay-row'),
-              onPressed: overlayTarget == null ? null : () => app.overlayRowWith(layer.id, overlayTarget),
-              icon: const Icon(Icons.layers, size: 18),
-              label: Text(overlayTarget == null ? 'Lay over a row' : 'Lay over row ${overlayTarget + 1}'),
+              ],
             ),
-            const Hint('Lay over: the layer keeps only its parts where that row has layers (the row\'s '
-              'gaps become its gaps) and goes into a new row drawn over it.'),
-            const SizedBox(height: 4),
-            const Hint('The layer is cut to the empty stretches between the layers of that row and '
-              'moves into it; its parts outside the gaps are removed. It keeps its timing - '
-              'each part shows what the layer showed at that time.'),
+            FoldGroup(
+              id: 'timeline-fill',
+              title: 'Fill the gaps / lay over a row',
+              children: [
+                if (candidates.isEmpty && overlayRows.isEmpty)
+                  const Text('No other row has layers or gaps where this layer is.', style: TextStyle(fontSize: 12))
+                else ...[
+                  DropdownButton<int>(
+                    isExpanded: true,
+                    value: picked,
+                    items: [
+                      for (final r in choices)
+                        DropdownMenuItem(
+                          value: r,
+                          child: Text('Row ${r + 1}: ${_rowLabel(rows[r])}', overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (r) {
+                      if (r != null) setState(() => _targetLayerId = rows[r].first.id);
+                    },
+                  ),
+                  const SizedBox(height: 4),
+                  FilledButton.icon(
+                    onPressed: target == null ? null : () => app.fillRowGapsWith(layer.id, target),
+                    icon: const Icon(Icons.format_indent_increase, size: 18),
+                    label: const Text('Fill gaps with this layer'),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                OutlinedButton.icon(
+                  key: const ValueKey('overlay-row'),
+                  onPressed: overlayTarget == null ? null : () => app.overlayRowWith(layer.id, overlayTarget),
+                  icon: const Icon(Icons.layers, size: 18),
+                  label: Text(overlayTarget == null ? 'Lay over a row' : 'Lay over row ${overlayTarget + 1}'),
+                ),
+                const Hint('Lay over: the layer keeps only its parts where that row has layers (the row\'s '
+                    'gaps become its gaps) and goes into a new row drawn over it.'),
+                const SizedBox(height: 4),
+                const Hint('The layer is cut to the empty stretches between the layers of that row and '
+                    'moves into it; its parts outside the gaps are removed. It keeps its timing - '
+                    'each part shows what the layer showed at that time.'),
+              ],
+            ),
+            if (_bindRows(layer).isNotEmpty)
+              FoldGroup(
+                id: 'timeline-bind',
+                title: 'Works only while another layer runs',
+                inUse: layer.effectBinds.isNotEmpty,
+                children: _bindRows(layer),
+              ),
+            // range, kept keys, snapping, video loop: always here.
+            ..._general(),
           ],
         );
       },

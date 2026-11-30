@@ -107,6 +107,7 @@ void paintStage({
   List<(List<List<double>>, double)> unitOverlay = const [],
   CropLineOverlay? cropLine,
   List<List<double>>? mirrorLine,
+  List<List<double>> pickHandles = const [],
 }) {
   camera.mirrorX = mirrorX;
   camera.mirrorY = mirrorY;
@@ -304,6 +305,18 @@ void paintStage({
     }
     if (cropLine != null) _paintCropLine(canvas, cropLine, inv);
     if (mirrorLine != null) _paintMirrorLine(canvas, mirrorLine, inv);
+    // picking a point (centre, turns round): its box's points, blue, hollow.
+    for (final h in pickHandles) {
+      final c = ui.Offset(h[0], h[1]);
+      canvas.drawCircle(c, 9 * inv, ui.Paint()..color = const ui.Color(0x66000000));
+      canvas.drawCircle(
+          c,
+          7 * inv,
+          ui.Paint()
+            ..style = ui.PaintingStyle.stroke
+            ..strokeWidth = 2.5 * inv
+            ..color = const ui.Color(0xFF42A5F5));
+    }
     // invisible lines: a thin guide where each runs (editor only).
     for (final q in hiddenLines) {
       if (q.length < 2) continue;

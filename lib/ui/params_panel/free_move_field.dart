@@ -140,6 +140,15 @@ class FreeMoveField extends StatelessWidget {
               TextButton(onPressed: app.cancelFreeMove, child: const Text('Cancel')),
             ],
           ]),
+          // the drawn way as a whole (with its stops): moved, turned,
+          // sized - in the Timeline tab.
+          if (!rec && app.pathTarget != null)
+            TextButton.icon(
+              key: const ValueKey('free-move-path-link'),
+              onPressed: () => app.showTab('Timeline'),
+              icon: const Icon(Icons.route, size: 16),
+              label: const Text('Its path: move, turn, size (Timeline tab)'),
+            ),
         ]),
       ),
     );
