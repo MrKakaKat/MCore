@@ -322,6 +322,11 @@ class FiltersView extends StatelessWidget {
                     'changing them by hand there works too, until the glitch is set again here.'),
               ];
             }(),
+            section('Brightness and contrast'),
+            FilterTrackRow(app: app, layer: layer, track: f.brightness, keyName: 'filter-brightness', label: 'Brightness',
+                min: -100, max: 100, factor: 100, suffix: ' %'),
+            FilterTrackRow(app: app, layer: layer, track: f.contrast, keyName: 'filter-contrast', label: 'Contrast',
+                min: -100, max: 100, factor: 100, suffix: ' %'),
             section('Negative'),
             FilterTrackRow(app: app, layer: layer, track: f.negative, keyName: 'filter-negative', label: 'Negative',
                 min: 0, max: 100, factor: 100, suffix: '%'),
@@ -686,6 +691,7 @@ class FiltersView extends StatelessWidget {
           }
         }
         bool inUse(String title) => switch (title) {
+              'Brightness and contrast' => filterUnitOn(f, 'tone'),
               'Colour' => filterUnitOn(f, 'grade') || f.matches.isNotEmpty,
               'Negative' => filterUnitOn(f, 'negative'),
               'Blur' => filterUnitOn(f, 'blur'),
@@ -720,6 +726,7 @@ class FiltersView extends StatelessWidget {
 
 /// The Filters tab's groups, in order (the ones in use go first).
 const _filterGroupOrder = [
+  'Brightness and contrast',
   'Colour',
   'Negative',
   'Blur',
@@ -808,6 +815,33 @@ String? _matchTarget;
 bool _matchWhileTarget = true;
 
 extension _MatchRows on FiltersView {
+  /// A part of a match's strength (0..100 %), as a slider with a reset.
+  Widget _matchPart(String id, String key, String label, double value, ValueChanged<double> set) => ParamEditor(
+        key: ValueKey('match-$key-$id'),
+        prefKey: 'match-$key',
+        label: label,
+        values: [value * 100],
+        scale: const ParamScale.slider(0, 100, suffix: ' %'),
+        onEditStart: app.pushUndo,
+        onChanged: (x) {
+          set((x.first / 100).clamp(0.0, 1.0));
+          app.commitEdit();
+        },
+        onCommit: (x) {
+          app.pushUndo();
+          set((x.first / 100).clamp(0.0, 1.0));
+          app.commitEdit();
+        },
+        trailing: [
+          if (value != 1)
+            ResetIconButton(onPressed: () {
+              app.pushUndo();
+              set(1);
+              app.commitEdit();
+            }),
+        ],
+      );
+
   /// Match Color: a list of matches, each onto its own layer (or what is
   /// under it), with its strength (keyable), measured again at a frame (a
   /// key there), acting only while its layer runs if set.
@@ -916,6 +950,11 @@ extension _MatchRows on FiltersView {
                     factor: 100,
                     suffix: ' %',
                     resetTo: 1),
+                // the strength by part: the tint, the contrast.
+                _matchPart(m.id, 'color', 'Colour', m.colorAmount, (v) => m.colorAmount = v),
+                _matchPart(m.id, 'contrast', 'Contrast', m.contrastAmount, (v) => m.contrastAmount = v),
+                const Hint('Colour 0: only its light and contrast follow, the colours stay. Contrast 0: only the '
+                    'light and the tint.'),
                 if (m.targetLayerId != null)
                   SwitchListTile(
                     key: ValueKey('match-bind-${m.id}'),

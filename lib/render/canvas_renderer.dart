@@ -2205,20 +2205,31 @@ class CanvasRenderer implements Renderer {
       p = _diffusePass(p, layer, f, mosaic) ?? p;
     }
     final paint = ui.Paint();
-    if (neg > 0 || f.graded || f.matches.isNotEmpty) {
+    final bright = tv(f.brightness).clamp(-1.0, 1.0);
+    final contrast = tv(f.contrast).clamp(-1.0, 1.0);
+    if (neg > 0 || f.graded || f.matches.isNotEmpty || bright != 0 || contrast != 0) {
       var lin = liftGainLinear(f);
-      // the matches over it, in order: each line mixed in by its strength.
+      // the matches over it, in order: each line (its tint and contrast
+      // parts as much as asked) mixed in by its strength.
       for (final m in f.matches) {
         final s = tv(m.strength).clamp(0.0, 1.0);
         final c = evaluateTrack(project, m.coeffs, lf.toDouble(), layer);
         if (s <= 0 || c is! List || c.length < 6) continue;
+        final parts = m.partsOf([for (final x in c.take(6)) (x as num).toDouble()]);
         final a = <double>[], b = <double>[];
         for (var i = 0; i < 3; i++) {
-          final ma = 1 - s + s * (c[i] as num).toDouble(), mb = s * (c[i + 3] as num).toDouble();
+          final ma = 1 - s + s * parts.a[i], mb = s * parts.b[i];
           a.add(ma * lin.a[i]);
           b.add(ma * lin.b[i] + mb);
         }
         lin = (a: a, b: b);
+      }
+      // brightness and contrast: the tones spread from (or drawn to) the
+      // middle grey, then light added or taken away.
+      if (bright != 0 || contrast != 0) {
+        final k = contrast >= 0 ? 1 + 2 * contrast : 1 + contrast;
+        final off = (1 - k) * 0.5 + bright * 0.6;
+        lin = (a: [for (final x in lin.a) x * k], b: [for (final x in lin.b) x * k + off]);
       }
       final k = 1 - 2 * neg, o = 255 * neg;
       paint.colorFilter = ui.ColorFilter.matrix([

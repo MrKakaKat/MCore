@@ -120,7 +120,12 @@ String keyDetailTabOf(String trackName) {
   if (trackName == 'lens angle') return 'Masks';
   if (trackName == 'trail drawing') return 'Drawing';
   if (trackName.startsWith('match ') || trackName == 'choke' || trackName == 'edge fade' || trackName == 'mosaic') return 'Filters';
-  if (trackName == 'negative' || trackName == 'filter blur' || trackName == 'fractal warp' || trackName == 'vignette') {
+  if (trackName == 'negative' ||
+      trackName == 'filter blur' ||
+      trackName == 'fractal warp' ||
+      trackName == 'vignette' ||
+      trackName == 'brightness' ||
+      trackName == 'contrast') {
     return 'Filters';
   }
   if (trackName == 'shadow echo fade') return 'Figures';

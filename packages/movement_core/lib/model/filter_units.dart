@@ -10,6 +10,7 @@ bool _on(Track t) => t.defaultValue != 0.0 || t.keyframes.isNotEmpty;
 
 /// unit -> its name on the timeline, in the Filters tab's order.
 const filterUnitNames = {
+  'tone': 'brightness / contrast',
   'blur': 'blur',
   'negative': 'negative',
   'grade': 'colour wheels',
@@ -24,6 +25,7 @@ const filterUnitNames = {
 
 /// Whether `unit` is switched on in `f`.
 bool filterUnitOn(LayerFilters f, String unit) => switch (unit) {
+      'tone' => _on(f.brightness) || _on(f.contrast),
       'blur' => _on(f.blur),
       'negative' => _on(f.negative),
       'grade' => f.graded,
@@ -40,6 +42,9 @@ bool filterUnitOn(LayerFilters f, String unit) => switch (unit) {
 /// `unit` switched off in `f` (a copy's).
 void _offUnit(LayerFilters f, String unit) {
   switch (unit) {
+    case 'tone':
+      f.brightness = Track(0.0, false);
+      f.contrast = Track(0.0, false);
     case 'blur':
       f.blur = Track(0.0, false);
     case 'negative':

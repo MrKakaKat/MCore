@@ -73,6 +73,8 @@ void visitLayerTracksNamed(Layer layer, void Function(String name, Track track) 
   if (layer.lens.enabled) fn('lens angle', layer.lens.fov);
   fn('fractal warp', layer.filters.warp);
   fn('vignette', layer.filters.vignette);
+  fn('brightness', layer.filters.brightness);
+  fn('contrast', layer.filters.contrast);
   fn('mosaic', layer.filters.mosaic);
   fn('choke', layer.filters.choke);
   for (var i = 0; i < layer.filters.matches.length; i++) {
@@ -154,6 +156,8 @@ void visitLayerTracks(Layer layer, void Function(Track track) fn) {
   if (layer.lens.enabled) fn(layer.lens.fov);
   fn(layer.filters.warp);
   fn(layer.filters.vignette);
+  fn(layer.filters.brightness);
+  fn(layer.filters.contrast);
   fn(layer.filters.mosaic);
   fn(layer.filters.choke);
   for (final m in layer.filters.matches) {

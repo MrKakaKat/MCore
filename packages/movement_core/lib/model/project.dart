@@ -2095,20 +2095,40 @@ class ColorMatch {
   String? targetLayerId;
   Track coeffs;
   Track strength;
-  ColorMatch({required this.id, this.targetLayerId, Track? coeffs, Track? strength})
+
+  /// How much of the match goes in, by part (0..1): its tint (0: only
+  /// light and contrast follow, the colours stay) and its contrast (0:
+  /// only the light and the tint).
+  double colorAmount;
+  double contrastAmount;
+  ColorMatch(
+      {required this.id,
+      this.targetLayerId,
+      Track? coeffs,
+      Track? strength,
+      this.colorAmount = 1,
+      this.contrastAmount = 1})
       : coeffs = coeffs ?? Track(<double>[1, 1, 1, 0, 0, 0], false),
         strength = strength ?? Track(1.0, false);
 
   String get entryId => 'match.$id';
 
   ColorMatch copy() =>
-      ColorMatch(id: id, targetLayerId: targetLayerId, coeffs: cloneTrack(coeffs), strength: cloneTrack(strength));
+      ColorMatch(
+          id: id,
+          targetLayerId: targetLayerId,
+          coeffs: cloneTrack(coeffs),
+          strength: cloneTrack(strength),
+          colorAmount: colorAmount,
+          contrastAmount: contrastAmount);
 
   Map<String, dynamic> toJson() => {
         'id': id,
         if (targetLayerId != null) 'target': targetLayerId,
         'coeffs': trackToJson(coeffs),
         'strength': trackToJson(strength),
+        if (colorAmount != 1) 'color': colorAmount,
+        if (contrastAmount != 1) 'contrast': contrastAmount,
       };
 
   static ColorMatch fromJson(Map<String, dynamic> j) => ColorMatch(
@@ -2116,7 +2136,33 @@ class ColorMatch {
         targetLayerId: j['target'] as String?,
         coeffs: j['coeffs'] is Map ? trackFromJson(j['coeffs'] as Map<String, dynamic>) : null,
         strength: j['strength'] is Map ? trackFromJson(j['strength'] as Map<String, dynamic>) : null,
+        colorAmount: (j['color'] as num?)?.toDouble() ?? 1,
+        contrastAmount: (j['contrast'] as num?)?.toDouble() ?? 1,
       );
+
+  /// Its line (out = a x + b per channel, from `c`) with the tint and the
+  /// contrast parts taken in as much as asked.
+  ({List<double> a, List<double> b}) partsOf(List<double> c) {
+    var a = [c[0], c[1], c[2]], b = [c[3], c[4], c[5]];
+    // the tint: each channel's line toward the three's average.
+    final t = colorAmount.clamp(0.0, 1.0);
+    if (t < 1) {
+      final ma = (a[0] + a[1] + a[2]) / 3, mb = (b[0] + b[1] + b[2]) / 3;
+      a = [for (final x in a) ma + (x - ma) * t];
+      b = [for (final x in b) mb + (x - mb) * t];
+    }
+    // the contrast: the slope toward 1, the middle grey kept where the
+    // line put it.
+    final k = contrastAmount.clamp(0.0, 1.0);
+    if (k < 1) {
+      for (var i = 0; i < 3; i++) {
+        final na = 1 + (a[i] - 1) * k;
+        b[i] = b[i] + (a[i] - na) * 0.5;
+        a[i] = na;
+      }
+    }
+    return (a: a, b: b);
+  }
 }
 
 /// The line (out = a x + b per channel) that moves colours with
@@ -2186,6 +2232,11 @@ class LayerFilters {
   /// (keyable), where it starts (0..1 of the way from the middle to the
   /// corners) and how soft its edge is (0..1).
   Track vignette;
+
+  /// Brightness and contrast, classic (-1..1, keyable): light added or
+  /// taken away; the tones spread from (or drawn to) the middle grey.
+  Track brightness;
+  Track contrast;
   double vignetteSize;
   double vignetteSoft;
   String vignetteColor;
@@ -2212,11 +2263,15 @@ class LayerFilters {
     this.lightWrap = 0,
     this.lightWrapWidth = 12,
     Track? vignette,
+    Track? brightness,
+    Track? contrast,
     this.vignetteSize = 0.5,
     this.vignetteSoft = 0.5,
     this.vignetteColor = '#000000',
   })  : negative = negative ?? Track(0.0, false),
         vignette = vignette ?? Track(0.0, false),
+        brightness = brightness ?? Track(0.0, false),
+        contrast = contrast ?? Track(0.0, false),
         blur = blur ?? Track(0.0, false),
         lift = lift ?? [0, 0, 0],
         gamma = gamma ?? [0, 0, 0],
@@ -2348,6 +2403,8 @@ class LayerFilters {
       graded ||
       lightWrap > 0 ||
       _on(vignette) ||
+      _on(brightness) ||
+      _on(contrast) ||
       _on(mosaic) ||
       dither ||
       matches.isNotEmpty;
@@ -2386,6 +2443,8 @@ class LayerFilters {
         lightWrap: lightWrap,
         lightWrapWidth: lightWrapWidth,
         vignette: cloneTrack(vignette),
+        brightness: cloneTrack(brightness),
+        contrast: cloneTrack(contrast),
         vignetteSize: vignetteSize,
         vignetteSoft: vignetteSoft,
         vignetteColor: vignetteColor,
@@ -2445,6 +2504,8 @@ class LayerFilters {
         if (lightWrap != 0) 'lightWrap': lightWrap,
         if (lightWrapWidth != 12) 'lightWrapWidth': lightWrapWidth,
         if (_on(vignette)) 'vignette': trackToJson(vignette),
+        if (_on(brightness)) 'brightness': trackToJson(brightness),
+        if (_on(contrast)) 'contrast': trackToJson(contrast),
         if (vignetteSize != 0.5) 'vignetteSize': vignetteSize,
         if (vignetteSoft != 0.5) 'vignetteSoft': vignetteSoft,
         if (vignetteColor != '#000000') 'vignetteColor': vignetteColor,
@@ -2510,6 +2571,8 @@ class LayerFilters {
       lightWrap: n(j['lightWrap'], 0),
       lightWrapWidth: n(j['lightWrapWidth'], 12),
       vignette: j['vignette'] is Map ? trackFromJson(j['vignette'] as Map<String, dynamic>) : null,
+      brightness: j['brightness'] is Map ? trackFromJson(j['brightness'] as Map<String, dynamic>) : null,
+      contrast: j['contrast'] is Map ? trackFromJson(j['contrast'] as Map<String, dynamic>) : null,
       vignetteSize: n(j['vignetteSize'], 0.5),
       vignetteSoft: n(j['vignetteSoft'], 0.5),
       vignetteColor: j['vignetteColor'] as String? ?? '#000000',
