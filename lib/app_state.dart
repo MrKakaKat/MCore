@@ -2294,6 +2294,9 @@ class AppState extends ChangeNotifier {
     playing = !playing;
     // playing: motion blur in fewer passes, so frames keep up.
     renderer.maxBlurSamples = playing ? 4 : null;
+    // playing: drawn lighter (half the pixels' side, video frames too);
+    // stopped: in full again.
+    renderer.setPlaying(playing);
     // a scrub left lighter frames on: playback sets its own.
     _scrubDraft = false;
     _scrubLater?.cancel();

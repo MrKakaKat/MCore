@@ -123,6 +123,7 @@ class CanvasRenderer implements Renderer {
   ui.Image? stageSnapshot(double k) {
     final pic = _picture;
     if (pic == null) return null;
+    if (playing) k /= 2; // playing: half the side, a quarter of the work
     k = (k * 4).ceil() / 4; // a few sizes only: zooming doesn't remake it every step
     // no bigger than about 16 million pixels.
     final maxK = math.sqrt(16e6 / math.max(1.0, _width * _height));
@@ -675,12 +676,27 @@ class CanvasRenderer implements Renderer {
   /// PNG export keeps real alpha).
   ui.Color? backgroundColor;
 
+  /// The stage plays: its picture is made at half the size (see
+  /// stageSnapshot) and video frames are decoded at half the size - frames
+  /// only glimpsed, drawn in time. Stopped: in full again.
+  bool playing = false;
+
+  void setPlaying(bool on) {
+    if (playing == on) return;
+    playing = on;
+    if (_shared) return;
+    final full = math.max(_width, _height).round();
+    videoFrames.maxSide = on ? math.max(256, full ~/ 2) : full;
+    // stopped: the frames shown now come again sharp.
+    if (!on) videoFrames.dropAll();
+  }
+
   void setSize(double width, double height) {
     _width = width;
     _height = height;
     setStageSize(width, height);
-    // video frames: never decoded bigger than the frame.
-    if (!_shared) videoFrames.maxSide = math.max(width, height).round();
+    // video frames: never decoded bigger than the frame (half while playing).
+    if (!_shared) videoFrames.maxSide = math.max(width, height).round() ~/ (playing ? 2 : 1);
   }
 
   @override
@@ -3431,7 +3447,7 @@ class CanvasRenderer implements Renderer {
   /// Decoded frames of video layers around the playhead (see
   /// video_frame_cache.dart). AppState points `framesRoot` at the frame
   /// cache; tests swap the decoder.
-  late final VideoFrameCache _videoOwn = VideoFrameCache(budgetBytes: 48 << 20)
+  late final VideoFrameCache _videoOwn = VideoFrameCache(budgetBytes: 96 << 20)
     ..onDecoded = (() {
       // a placed project's video frame came in: its drawings are new.
       _bumpAllRefs();
