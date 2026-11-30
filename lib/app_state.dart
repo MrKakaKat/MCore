@@ -1354,23 +1354,18 @@ class AppState extends ChangeNotifier {
     if (mb <= 0) return;
     if (mb < 700) return;
     final last = _lastTrim;
-    // a letting go that freed next to nothing isn't done again soon (it
-    // only made everything be drawn again).
-    // (little next to what the app takes counts as nothing: the rest is
-    // elsewhere, and every letting go makes the whole frame be worked out
-    // again - heavy itself.)
-    final wait = _lastTrimFreed < math.max(50, mb ~/ 10) ? const Duration(seconds: 60) : const Duration(seconds: 10);
-    if (last != null && DateTime.now().difference(last) < wait) return;
-    trimMemory('$mb MB taken');
+    if (last != null && DateTime.now().difference(last) < const Duration(seconds: 30)) return;
+    // letting go of everything only when the caches hold a good part of
+    // the memory: otherwise it frees next to nothing, and everything let
+    // go is made again at once - pictures decoded, keyed, video frames -
+    // which took more than it freed (714 MB -> 1496 MB). Then only what
+    // costs nothing to lose goes.
+    _worthTrimming(mb) ? trimMemory('$mb MB taken') : _lightTrim('$mb MB taken');
   }
 
   /// Lets go of the renderer's caches (they fill again as needed).
-  /// What the last letting go freed of the caches, MB.
-  int _lastTrimFreed = 1 << 20;
-
   void trimMemory(String why) {
     _lastTrim = DateTime.now();
-    _lastTrimFreed = renderer.memoryReport().values.fold(0, (a, v) => a + v);
     // the app's own small pictures (icons, thumbnails) too.
     try {
       PaintingBinding.instance.imageCache.clear();
@@ -1447,7 +1442,34 @@ class AppState extends ChangeNotifier {
   void systemMemoryShort() {
     final last = _lastTrim;
     if (last != null && DateTime.now().difference(last) < const Duration(seconds: 30)) return;
-    trimMemory('the system asked');
+    final mb = FreezeWatch.memoryMb();
+    _worthTrimming(mb) ? trimMemory('the system asked') : _lightTrim('the system asked');
+  }
+
+  /// Whether the renderer's caches hold enough of `mb` to be worth
+  /// letting go of all of them.
+  bool _worthTrimming(int mb) {
+    final held = renderer.memoryReport().values.fold(0, (a, v) => a + v);
+    return held >= math.max(100, mb * 0.2);
+  }
+
+  /// Lets go only of what nothing shows now and needs no remaking: video
+  /// frames off screen, keyed pictures not shown, read-back pixels, the
+  /// oldest undo steps, sounds.
+  void _lightTrim(String why) {
+    _lastTrim = DateTime.now();
+    final before = FreezeWatch.memoryMb();
+    renderer.videoFrames.trim();
+    renderer.trimLight();
+    _pcm.clear();
+    undo.trimTo(15);
+    CrashLog.instance?.note('memory: light letting go ($why; held MB: '
+        '${renderer.memoryReport().entries.map((e) => '${e.key} ${e.value}').join(', ')}; project: ${contentsSummary()})');
+    Timer(const Duration(seconds: 3), () {
+      if (_disposed) return;
+      final after = FreezeWatch.memoryMb();
+      if (before > 0 && after > 0) CrashLog.instance?.note('memory: $before MB -> $after MB 3 s after the light letting go');
+    });
   }
 
   /// Renders the frame again (the stage's handle cuts changed size).

@@ -174,10 +174,9 @@ class _StageViewState extends State<StageView> {
             contentPicture: widget.app.renderer.currentPicture,
             // the frame drawn once into a picture, the screen showing that
             // (off-canvas content and the camera view: drawn as it is).
-            contentImage: widget.app.showOffCanvasContent || widget.app.cameraView
-                ? null
-                : widget.app.renderer.stageSnapshot(
-                    _camera.scale * _camera.fitScale * MediaQuery.devicePixelRatioOf(context)),
+            contentImage: widget.app.renderer.stageSnapshot(
+                _camera.scale * _camera.fitScale * MediaQuery.devicePixelRatioOf(context),
+                wide: widget.app.showOffCanvasContent || widget.app.cameraView),
             frameWidth: stageSize.width,
             frameHeight: stageSize.height,
             project: widget.app.project,
@@ -775,7 +774,7 @@ class _StageViewState extends State<StageView> {
 
 class _StageCustomPainter extends CustomPainter {
   final ui.Picture? contentPicture;
-  final ui.Image? contentImage;
+  final ({ui.Image image, ui.Rect area})? contentImage;
   final double frameWidth;
   final double frameHeight;
   final Project project;

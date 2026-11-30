@@ -85,7 +85,7 @@ void paintStage({
   required ui.Canvas canvas,
   required ui.Size size,
   required ui.Picture? contentPicture,
-  ui.Image? contentImage,
+  ({ui.Image image, ui.Rect area})? contentImage,
   required double frameWidth,
   required double frameHeight,
   required Project project,
@@ -175,10 +175,8 @@ void paintStage({
   // inside (BlendMode.clear) cuts only this, not what's behind the stage.
   canvas.saveLayer(null, ui.Paint());
   if (contentImage != null) {
-    canvas.drawImageRect(
-        contentImage,
-        ui.Rect.fromLTWH(0, 0, contentImage.width.toDouble(), contentImage.height.toDouble()),
-        ui.Rect.fromLTWH(0, 0, frameWidth, frameHeight),
+    final img = contentImage.image;
+    canvas.drawImageRect(img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), contentImage.area,
         ui.Paint()..filterQuality = ui.FilterQuality.medium);
   } else if (contentPicture != null) {
     canvas.drawPicture(contentPicture);

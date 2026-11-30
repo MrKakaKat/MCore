@@ -120,20 +120,30 @@ class CanvasRenderer implements Renderer {
   /// size: the screen shows that, instead of working the whole scene out
   /// again on every screen refresh (a moving playhead, a spinner... made
   /// a heavy scene cost its full drawing time 60 times a second).
-  ui.Image? stageSnapshot(double k) {
+  ///
+  /// `wide`: what lies past the frame shows too (off-canvas content, the
+  /// camera view) - the picture then covers half a frame more on every
+  /// side. Returns the image and the frame area it covers.
+  ({ui.Image image, ui.Rect area})? stageSnapshot(double k, {bool wide = false}) {
     final pic = _picture;
     if (pic == null) return null;
+    final area = wide
+        ? ui.Rect.fromLTWH(-_width / 2, -_height / 2, _width * 2, _height * 2)
+        : ui.Rect.fromLTWH(0, 0, _width, _height);
     if (playing) k /= 2; // playing: half the side, a quarter of the work
     k = (k * 4).ceil() / 4; // a few sizes only: zooming doesn't remake it every step
     // no bigger than about 16 million pixels.
-    final maxK = math.sqrt(16e6 / math.max(1.0, _width * _height));
-    k = k.clamp(0.25, math.max(0.25, maxK)).toDouble();
+    final maxK = math.sqrt(16e6 / math.max(1.0, area.width * area.height));
+    k = k.clamp(0.125, math.max(0.125, maxK)).toDouble();
     final have = _snapshot;
-    if (have != null && identical(_snapshotOf, pic) && _snapshotK == k) return have;
-    final w = math.max(1, (_width * k).round()), h = math.max(1, (_height * k).round());
+    if (have != null && identical(_snapshotOf, pic) && _snapshotK == k && _snapshotArea == area) {
+      return (image: have, area: area);
+    }
+    final w = math.max(1, (area.width * k).round()), h = math.max(1, (area.height * k).round());
     final rec = ui.PictureRecorder();
     ui.Canvas(rec)
       ..scale(k)
+      ..translate(-area.left, -area.top)
       ..drawPicture(pic);
     final img = rec.endRecording().toImageSync(w, h);
     // (a frame already on its way keeps its own hold on the old one.)
@@ -141,8 +151,11 @@ class CanvasRenderer implements Renderer {
     _snapshot = img;
     _snapshotOf = pic;
     _snapshotK = k;
-    return img;
+    _snapshotArea = area;
+    return (image: img, area: area);
   }
+
+  ui.Rect? _snapshotArea;
 
   /// fired once an async image decode (see _getDecodedImage) completes -
   /// the caller (AppState) wires this to trigger a re-render/rebuild so
@@ -197,6 +210,18 @@ class CanvasRenderer implements Renderer {
   /// Lets go of everything that can be made again (frames of placed
   /// projects, read-back pixels, keyed pictures not shown, video frames
   /// not shown, placed projects no longer used) - memory ran short.
+  /// Lets go of what nothing shows now and costs nothing to lose (no
+  /// picture is decoded or keyed again for it).
+  void trimLight() {
+    _sourcePixels.clear();
+    final shown = {for (final k in _keyed.values) k.image};
+    for (final i in _keyedRecent.values) {
+      if (!shown.contains(i)) _disposeLater(i);
+    }
+    _keyedRecent.removeWhere((_, i) => !shown.contains(i));
+    _refPictures.clear();
+  }
+
   void trimMemory({Set<String>? usedSources, bool low = false}) {
     _refPictures.clear();
     for (final w in _warpSources.values) {
@@ -3448,7 +3473,7 @@ class CanvasRenderer implements Renderer {
   /// Decoded frames of video layers around the playhead (see
   /// video_frame_cache.dart). AppState points `framesRoot` at the frame
   /// cache; tests swap the decoder.
-  late final VideoFrameCache _videoOwn = VideoFrameCache(budgetBytes: 96 << 20)
+  late final VideoFrameCache _videoOwn = VideoFrameCache(budgetBytes: 64 << 20)
     ..onDecoded = (() {
       // a placed project's video frame came in: its drawings are new.
       _bumpAllRefs();
