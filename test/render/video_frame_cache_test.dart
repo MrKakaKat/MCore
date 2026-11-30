@@ -12,6 +12,20 @@ import 'package:movement_mobile/render/video_frame_cache.dart';
 /// videos together stay within one memory budget, frames of videos no
 /// layer uses going first.
 void main() {
+  test('playing: frames from the small copies where they are ready, the full ones otherwise', () {
+    final cache = VideoFrameCache()..framesRoot = '/r';
+    final c = Content(shape: 'video', offset: [0, 0], size: [10, 10])
+      ..videoAssetId = 'v1'
+      ..videoAlpha = false;
+    expect(cache.pathOf(c, 0), '/r/v1/000001.jpg');
+    cache.useProxies = true;
+    expect(cache.pathOf(c, 0), '/r/v1/000001.jpg', reason: 'no small copy yet');
+    cache.proxyReady.add('v1');
+    expect(cache.pathOf(c, 4), '/r/v1/proxy/000005.jpg');
+    cache.useProxies = false;
+    expect(cache.pathOf(c, 4), '/r/v1/000005.jpg', reason: 'stopped: full frames');
+  });
+
   /// 4x4 RGBA = 64 bytes per frame.
   Future<ui.Image> solid(int index) {
     final rec = ui.PictureRecorder();

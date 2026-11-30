@@ -373,6 +373,8 @@ class AppState extends ChangeNotifier {
       _fitTimeline();
       _render();
       notifyListeners();
+      // its small copy for playback, in the background.
+      unawaited(ensureVideoProxies());
     } catch (_) {
       await store.removeAsset(id);
       final audio = audioStore;
@@ -417,7 +419,63 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     }
+    unawaited(ensureVideoProxies());
   }
+
+  /// Videos' small copies (half the frame's size) for playback, made one
+  /// video at a time in the background from the kept source - their
+  /// frames decode several times faster than the full ones.
+  bool _proxying = false;
+
+  Future<void> ensureVideoProxies() async {
+    final store = _videoStore;
+    if (store == null || _proxying) return;
+    _proxying = true;
+    try {
+      while (true) {
+        Content? next;
+        for (final l in project.layers) {
+          final c = l.content, id = c.videoAssetId;
+          if (c.shape != 'video' || id == null || c.videoPath == null || c.videoAlpha) continue;
+          final dir = '${store.framesDir(id).path}/proxy';
+          final n = c.videoFrameCount ?? 0;
+          final ready = n > 0 &&
+              File('$dir/${videoFrameFileName(0, alpha: false)}').existsSync() &&
+              File('$dir/${videoFrameFileName(n - 1, alpha: false)}').existsSync();
+          if (ready) {
+            renderer.videoFrames.proxyReady.add(id);
+            continue;
+          }
+          if (_proxyFailed.contains(id) || !File(c.videoPath!).existsSync()) continue;
+          next = c;
+          break;
+        }
+        if (next == null || _disposed) return;
+        final id = next.videoAssetId!;
+        try {
+          final dir = Directory('${store.framesDir(id).path}/proxy');
+          if (await dir.exists()) await dir.delete(recursive: true);
+          await dir.create(recursive: true);
+          FreezeWatch.at('video: making its small copy ($id)');
+          final x = await videoService.extractToCache(File(next.videoPath!), dir,
+              maxWidth: math.max(64, frameWidth / 2), maxHeight: math.max(64, frameHeight / 2), alpha: false);
+          // the same frames, or none of them (playback stays on the full ones).
+          if (x.frameCount != (next.videoFrameCount ?? 0)) {
+            _proxyFailed.add(id);
+            await dir.delete(recursive: true);
+          } else {
+            renderer.videoFrames.proxyReady.add(id);
+          }
+        } catch (_) {
+          _proxyFailed.add(id);
+        }
+      }
+    } finally {
+      _proxying = false;
+    }
+  }
+
+  final Set<String> _proxyFailed = {};
 
   // ===== audio =====
 

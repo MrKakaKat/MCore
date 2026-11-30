@@ -104,7 +104,7 @@ class VideoFrameCache {
     this.budgetBytes = defaultBudgetBytes,
     this.capacity,
     this.prefetch = 6,
-    this.maxConcurrent = 3,
+    this.maxConcurrent = 2,
     this.settle = const Duration(milliseconds: 60),
     VideoFrameDecoder? decoder,
   }) : _customDecoder = decoder;
@@ -153,8 +153,19 @@ class VideoFrameCache {
   String? pathOf(Content c, int index) {
     final root = framesRoot, id = c.videoAssetId;
     if (root == null || id == null) return null;
-    return '$root/$id/${videoFrameFileName(index, alpha: c.videoAlpha)}';
+    final name = videoFrameFileName(index, alpha: c.videoAlpha);
+    // playing: the small copies, where there are.
+    if (useProxies && proxyReady.contains(id)) return '$root/$id/proxy/$name';
+    return '$root/$id/$name';
   }
+
+  /// Playing: frames come from the videos' small copies (half the size,
+  /// made in the background - see AppState.ensureVideoProxies), which
+  /// decode several times faster.
+  bool useProxies = false;
+
+  /// Videos whose small copies are all there.
+  Set<String> proxyReady = {};
 
   bool isDecoded(Content c, int index) {
     final a = assetOf(c);

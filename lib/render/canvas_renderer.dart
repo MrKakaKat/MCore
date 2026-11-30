@@ -687,6 +687,7 @@ class CanvasRenderer implements Renderer {
     if (_shared) return;
     final full = math.max(_width, _height).round();
     videoFrames.maxSide = on ? math.max(256, full ~/ 2) : full;
+    videoFrames.useProxies = on;
     // stopped: the frames shown now come again sharp.
     if (!on) videoFrames.dropAll();
   }
