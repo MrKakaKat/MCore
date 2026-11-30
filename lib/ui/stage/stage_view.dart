@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -95,6 +96,7 @@ class _StageViewState extends State<StageView> {
 
   @override
   void dispose() {
+    _sharpLater?.cancel();
     widget.app.removeListener(_onAppChanged);
     widget.app.frameNotifier.removeListener(_onAppChanged);
     super.dispose();
@@ -174,9 +176,7 @@ class _StageViewState extends State<StageView> {
             contentPicture: widget.app.renderer.currentPicture,
             // the frame drawn once into a picture, the screen showing that
             // (off-canvas content and the camera view: drawn as it is).
-            contentImage: widget.app.renderer.stageSnapshot(
-                _camera.scale * _camera.fitScale * MediaQuery.devicePixelRatioOf(context),
-                wide: widget.app.showOffCanvasContent || widget.app.cameraView),
+            contentImage: _snapshot(context),
             frameWidth: stageSize.width,
             frameHeight: stageSize.height,
             project: widget.app.project,
@@ -516,6 +516,24 @@ class _StageViewState extends State<StageView> {
     });
   }
 
+  Timer? _sharpLater;
+
+  /// The frame as one picture (see CanvasRenderer.stageSnapshot); while
+  /// zooming in it may be the last one, a little soft - a sharp one comes
+  /// once the zoom rests.
+  ({ui.Image image, ui.Rect area, bool stale})? _snapshot(BuildContext context) {
+    final snap = widget.app.renderer.stageSnapshot(
+        _camera.scale * _camera.fitScale * MediaQuery.devicePixelRatioOf(context),
+        wide: widget.app.showOffCanvasContent || widget.app.cameraView);
+    if (snap != null && snap.stale) {
+      _sharpLater?.cancel();
+      _sharpLater = Timer(const Duration(milliseconds: 400), () {
+        if (mounted) setState(() {});
+      });
+    }
+    return snap;
+  }
+
   /// One block of the corner's line (name, region, notice...).
   Widget _cornerBlock(String text, {Color? edge, Key? key}) => Container(
         key: key,
@@ -774,7 +792,7 @@ class _StageViewState extends State<StageView> {
 
 class _StageCustomPainter extends CustomPainter {
   final ui.Picture? contentPicture;
-  final ({ui.Image image, ui.Rect area})? contentImage;
+  final ({ui.Image image, ui.Rect area, bool stale})? contentImage;
   final double frameWidth;
   final double frameHeight;
   final Project project;

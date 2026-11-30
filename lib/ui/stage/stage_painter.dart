@@ -87,7 +87,7 @@ void paintStage({
   required ui.Canvas canvas,
   required ui.Size size,
   required ui.Picture? contentPicture,
-  ({ui.Image image, ui.Rect area})? contentImage,
+  ({ui.Image image, ui.Rect area, bool stale})? contentImage,
   required double frameWidth,
   required double frameHeight,
   required Project project,

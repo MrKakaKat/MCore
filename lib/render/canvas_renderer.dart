@@ -124,7 +124,7 @@ class CanvasRenderer implements Renderer {
   /// `wide`: what lies past the frame shows too (off-canvas content, the
   /// camera view) - the picture then covers half a frame more on every
   /// side. Returns the image and the frame area it covers.
-  ({ui.Image image, ui.Rect area})? stageSnapshot(double k, {bool wide = false}) {
+  ({ui.Image image, ui.Rect area, bool stale})? stageSnapshot(double k, {bool wide = false}) {
     final pic = _picture;
     if (pic == null) return null;
     final area = wide
@@ -136,8 +136,17 @@ class CanvasRenderer implements Renderer {
     final maxK = math.sqrt(16e6 / math.max(1.0, area.width * area.height));
     k = k.clamp(0.125, math.max(0.125, maxK)).toDouble();
     final have = _snapshot;
-    if (have != null && identical(_snapshotOf, pic) && _snapshotK == k && _snapshotArea == area) {
-      return (image: have, area: area);
+    if (have != null && identical(_snapshotOf, pic) && _snapshotArea == area) {
+      if (_snapshotK == k) return (image: have, area: area, stale: false);
+      // zoomed out (not far): the picture there is sharper than needed -
+      // kept, shown smaller.
+      if (k < _snapshotK && k >= _snapshotK / 2) return (image: have, area: area, stale: false);
+      // zooming in: the last one, a little soft, while the fingers move;
+      // a sharp one once they rest (the caller asks again).
+      if (DateTime.now().difference(_snapshotMadeAt) < const Duration(milliseconds: 350)) {
+        _snapshotMadeAt = DateTime.now();
+        return (image: have, area: area, stale: true);
+      }
     }
     final w = math.max(1, (area.width * k).round()), h = math.max(1, (area.height * k).round());
     final rec = ui.PictureRecorder();
@@ -154,10 +163,12 @@ class CanvasRenderer implements Renderer {
     _snapshotOf = pic;
     _snapshotK = k;
     _snapshotArea = area;
-    return (image: img, area: area);
+    _snapshotMadeAt = DateTime.now();
+    return (image: img, area: area, stale: false);
   }
 
   ui.Rect? _snapshotArea;
+  DateTime _snapshotMadeAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// For the performance HUD: stage pictures made, the last one's size,
   /// and screen refreshes that drew the scene itself (no picture).
