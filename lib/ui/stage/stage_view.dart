@@ -521,13 +521,13 @@ class _StageViewState extends State<StageView> {
   /// The frame as one picture (see CanvasRenderer.stageSnapshot); while
   /// zooming in it may be the last one, a little soft - a sharp one comes
   /// once the zoom rests.
-  ({ui.Image image, ui.Rect area, bool stale})? _snapshot(BuildContext context) {
+  ({ui.Image? image, ui.Rect area, bool stale})? _snapshot(BuildContext context) {
     final snap = widget.app.renderer.stageSnapshot(
         _camera.scale * _camera.fitScale * MediaQuery.devicePixelRatioOf(context),
         wide: widget.app.showOffCanvasContent || widget.app.cameraView);
     if (snap != null && snap.stale) {
       _sharpLater?.cancel();
-      _sharpLater = Timer(const Duration(milliseconds: 400), () {
+      _sharpLater = Timer(const Duration(milliseconds: 350), () {
         if (mounted) setState(() {});
       });
     }
@@ -792,7 +792,7 @@ class _StageViewState extends State<StageView> {
 
 class _StageCustomPainter extends CustomPainter {
   final ui.Picture? contentPicture;
-  final ({ui.Image image, ui.Rect area, bool stale})? contentImage;
+  final ({ui.Image? image, ui.Rect area, bool stale})? contentImage;
   final double frameWidth;
   final double frameHeight;
   final Project project;

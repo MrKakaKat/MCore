@@ -87,7 +87,7 @@ void paintStage({
   required ui.Canvas canvas,
   required ui.Size size,
   required ui.Picture? contentPicture,
-  ({ui.Image image, ui.Rect area, bool stale})? contentImage,
+  ({ui.Image? image, ui.Rect area, bool stale})? contentImage,
   required double frameWidth,
   required double frameHeight,
   required Project project,
@@ -176,9 +176,9 @@ void paintStage({
   // one layer for the scene and its handles: a handle's see-through
   // inside (BlendMode.clear) cuts only this, not what's behind the stage.
   canvas.saveLayer(null, ui.Paint());
-  if (contentImage != null) {
-    final img = contentImage.image;
-    canvas.drawImageRect(img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), contentImage.area,
+  final img = contentImage?.image;
+  if (img != null) {
+    canvas.drawImageRect(img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), contentImage!.area,
         ui.Paint()..filterQuality = ui.FilterQuality.medium);
   } else if (contentPicture != null) {
     CanvasRenderer.liveDraws++;

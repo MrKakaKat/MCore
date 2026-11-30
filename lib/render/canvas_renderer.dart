@@ -124,18 +124,26 @@ class CanvasRenderer implements Renderer {
   /// `wide`: what lies past the frame shows too (off-canvas content, the
   /// camera view) - the picture then covers half a frame more on every
   /// side. Returns the image and the frame area it covers.
-  ({ui.Image image, ui.Rect area, bool stale})? stageSnapshot(double k, {bool wide = false}) {
+  ///
+  /// Only once the frame has rested (see snapshotSettle): while it
+  /// changes (a project opening - pictures, keys and contours landing one
+  /// after another -, playing, a drag) `image` is null and the stage draws
+  /// the scene itself, as it comes. A picture made for every change piled
+  /// up on the drawing thread - the screen froze for half a minute.
+  /// `stale`: ask again shortly (a sharper or a first picture is due).
+  ({ui.Image? image, ui.Rect area, bool stale})? stageSnapshot(double k, {bool wide = false}) {
     final pic = _picture;
     if (pic == null) return null;
     final area = wide
         ? ui.Rect.fromLTWH(-_width / 2, -_height / 2, _width * 2, _height * 2)
         : ui.Rect.fromLTWH(0, 0, _width, _height);
-    if (playing) k /= 2; // playing: half the side, a quarter of the work
     k = (k * 4).ceil() / 4; // a few sizes only: zooming doesn't remake it every step
-    // no bigger than about 16 million pixels.
-    final maxK = math.sqrt(16e6 / math.max(1.0, area.width * area.height));
+    // no bigger than about 4 million pixels (a big zoom: a little soft,
+    // never a huge picture with huge layers inside).
+    final maxK = math.sqrt(4e6 / math.max(1.0, area.width * area.height));
     k = k.clamp(0.125, math.max(0.125, maxK)).toDouble();
     final have = _snapshot;
+    final now = DateTime.now();
     if (have != null && identical(_snapshotOf, pic) && _snapshotArea == area) {
       if (_snapshotK == k) return (image: have, area: area, stale: false);
       // zoomed out (not far): the picture there is sharper than needed -
@@ -143,10 +151,18 @@ class CanvasRenderer implements Renderer {
       if (k < _snapshotK && k >= _snapshotK / 2) return (image: have, area: area, stale: false);
       // zooming in: the last one, a little soft, while the fingers move;
       // a sharp one once they rest (the caller asks again).
-      if (DateTime.now().difference(_snapshotMadeAt) < const Duration(milliseconds: 350)) {
-        _snapshotMadeAt = DateTime.now();
+      if (now.difference(_snapshotMadeAt) < const Duration(milliseconds: 350)) {
+        _snapshotMadeAt = now;
         return (image: have, area: area, stale: true);
       }
+    } else {
+      // a new frame: drawn as it is until it rests.
+      if (playing) return (image: null, area: area, stale: false);
+      if (!identical(_pendingPicture, pic)) {
+        _pendingPicture = pic;
+        _pendingSince = now;
+      }
+      if (now.difference(_pendingSince) < snapshotSettle) return (image: null, area: area, stale: true);
     }
     final w = math.max(1, (area.width * k).round()), h = math.max(1, (area.height * k).round());
     final rec = ui.PictureRecorder();
@@ -163,9 +179,15 @@ class CanvasRenderer implements Renderer {
     _snapshotOf = pic;
     _snapshotK = k;
     _snapshotArea = area;
-    _snapshotMadeAt = DateTime.now();
+    _snapshotMadeAt = now;
+    _pendingPicture = null;
     return (image: img, area: area, stale: false);
   }
+
+  /// How long a frame stays unchanged before it is made into one picture.
+  static Duration snapshotSettle = const Duration(milliseconds: 300);
+  ui.Picture? _pendingPicture;
+  DateTime _pendingSince = DateTime.fromMillisecondsSinceEpoch(0);
 
   ui.Rect? _snapshotArea;
   DateTime _snapshotMadeAt = DateTime.fromMillisecondsSinceEpoch(0);

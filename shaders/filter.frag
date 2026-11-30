@@ -236,9 +236,14 @@ void main() {
   vec2 pos = FlutterFragCoord().xy;
   // mosaic: every pixel of a cell takes the colour of the cell's middle.
   if (uMosaic > 1.0) pos = (floor(pos / uMosaic) + 0.5) * uMosaic;
-  vec2 q = pos / max(uScale, 1.0);
-  vec2 off = vec2(fbm(q + vec2(uTime, 0.0)), fbm(q + vec2(5.2, 1.3 - uTime))) - 0.5;
-  vec2 uv = (pos + off * 2.0 * uWarp) / uSize;
+  // the fractal noise only when there is a warp: it is by far the
+  // heaviest part, and gamma alone (or dither) does not need it.
+  vec2 uv = pos / uSize;
+  if (uWarp != 0.0) {
+    vec2 q = pos / max(uScale, 1.0);
+    vec2 off = vec2(fbm(q + vec2(uTime, 0.0)), fbm(q + vec2(5.2, 1.3 - uTime))) - 0.5;
+    uv = (pos + off * 2.0 * uWarp) / uSize;
+  }
   vec4 c = texture(uImage, uv);
   if (c.a > 0.0) {
     vec3 rgb = pow(max(c.rgb / c.a, vec3(0.0)), uGamma);
