@@ -33,7 +33,8 @@ class PerfHud extends StatelessWidget {
     FreezeWatch.at('building $runtimeType');
     return ValueListenableBuilder<bool>(
       valueListenable: PerfMonitor.instance.visible,
-      builder: (context, visible, _) => visible ? RepaintBoundary(child: _PerfPanel(app: app)) : const SizedBox.shrink(),
+      builder: (context, visible, _) =>
+          visible ? RepaintBoundary(child: _PerfPanel(app: app)) : const SizedBox.shrink(),
     );
   }
 }
@@ -86,7 +87,11 @@ class _PerfPanelState extends State<_PerfPanel> {
     final s = _snap;
     if (s == null) return const SizedBox.shrink();
     // no backing panel: a thin shadow keeps the text readable over the stage.
-    const style = TextStyle(fontSize: 9, color: Colors.white, fontFamily: 'monospace', height: 1.2,
+    const style = TextStyle(
+        fontSize: 9,
+        color: Colors.white,
+        fontFamily: 'monospace',
+        height: 1.2,
         shadows: [Shadow(blurRadius: 2), Shadow(blurRadius: 4)]);
     // the headline is frame time against the display's budget, not FPS:
     // FPS is capped by the display and says nothing while idle.
@@ -97,18 +102,19 @@ class _PerfPanelState extends State<_PerfPanel> {
             ? Colors.amberAccent
             : Colors.redAccent;
     final headline = Text.rich(
-      TextSpan(children: s.active
-          ? [
-              TextSpan(text: 'frame ${_ms(s.frameAvgMs)} avg / '),
-              TextSpan(
-                  text: '${_ms(s.frameP95Ms)} p95',
-                  style: style.copyWith(color: p95Color, fontWeight: FontWeight.bold)),
-              TextSpan(text: ' ms · ${s.fps.toStringAsFixed(0)} fps · dropped ${s.droppedFrames}'),
-            ]
-          : [
-              TextSpan(text: 'idle', style: style.copyWith(color: Colors.white70, fontWeight: FontWeight.bold)),
-              TextSpan(text: ' · $hz'),
-            ]),
+      TextSpan(
+          children: s.active
+              ? [
+                  TextSpan(text: 'frame ${_ms(s.frameAvgMs)} avg / '),
+                  TextSpan(
+                      text: '${_ms(s.frameP95Ms)} p95',
+                      style: style.copyWith(color: p95Color, fontWeight: FontWeight.bold)),
+                  TextSpan(text: ' ms · ${s.fps.toStringAsFixed(0)} fps · dropped ${s.droppedFrames}'),
+                ]
+              : [
+                  TextSpan(text: 'idle', style: style.copyWith(color: Colors.white70, fontWeight: FontWeight.bold)),
+                  TextSpan(text: ' · $hz'),
+                ]),
       style: style,
       key: const ValueKey('perf-headline'),
     );
@@ -130,7 +136,8 @@ class _PerfPanelState extends State<_PerfPanel> {
               children: [
                 Flexible(child: headline),
                 _iconButton(_collapsed ? Icons.unfold_more : Icons.unfold_less, _collapsed ? 'expand' : 'collapse',
-                    () => setState(() => _collapsed = !_collapsed), key: const ValueKey('perf-collapse')),
+                    () => setState(() => _collapsed = !_collapsed),
+                    key: const ValueKey('perf-collapse')),
                 _iconButton(Icons.restart_alt, 'reset counters', () {
                   PerfMonitor.instance.reset();
                   widget.app.renderer.videoFrames.resetStats();
@@ -141,71 +148,82 @@ class _PerfPanelState extends State<_PerfPanel> {
             if (kDebugMode && !_collapsed)
               const Text('DEBUG build: numbers are several times worse than release - don\'t decide on them',
                   key: ValueKey('perf-debug-warning'), style: TextStyle(fontSize: 10, color: Colors.orangeAccent)),
-            if (!_collapsed) ...[
-              if (s.active) Text(hz),
-              if (s.playbackFrames > 0)
-                Text('${s.playing ? 'this' : 'last'} playback: '
-                    '${s.playbackOverBudgetPercent.toStringAsFixed(0)}% of ${s.playbackFrames} frames over budget',
-                    key: const ValueKey('perf-playback')),
-              Text('UI ${_ms(s.uiAvgMs)} avg / ${_ms(s.uiWorstMs)} worst · '
-                  'raster ${_ms(s.rasterAvgMs)} / ${_ms(s.rasterWorstMs)} ms'),
-              const SizedBox(height: 2),
-              SizedBox(
-                width: 200,
-                height: 20,
-                child: CustomPaint(painter: _Sparkline(s.recentTotalsMs, s.budgetMs)),
+            if (!_collapsed)
+              // the details scroll: they never reach past the stage.
+              Flexible(
+                child: SingleChildScrollView(
+                  child:
+                      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (s.active) Text(hz),
+                    if (s.playbackFrames > 0)
+                      Text(
+                          '${s.playing ? 'this' : 'last'} playback: '
+                          '${s.playbackOverBudgetPercent.toStringAsFixed(0)}% of ${s.playbackFrames} frames over budget',
+                          key: const ValueKey('perf-playback')),
+                    Text('UI ${_ms(s.uiAvgMs)} avg / ${_ms(s.uiWorstMs)} worst · '
+                        'raster ${_ms(s.rasterAvgMs)} / ${_ms(s.rasterWorstMs)} ms'),
+                    const SizedBox(height: 2),
+                    SizedBox(
+                      width: 200,
+                      height: 20,
+                      child: CustomPaint(painter: _Sparkline(s.recentTotalsMs, s.budgetMs)),
+                    ),
+                    const SizedBox(height: 2),
+                    Text('render: state ${_ms(s.stateMs)} · record ${_ms(s.recordMs)} ms · '
+                        '${s.rendersPerSecond.toStringAsFixed(0)}/s'),
+                    Text('other UI ${_ms(s.otherUiMs)} ms/frame', key: const ValueKey('perf-other-ui')),
+                    Text('app notifies ${s.notifiesPerSecond.toStringAsFixed(0)}/s'),
+                    Text(
+                        'stage picture ${CanvasRenderer.snapshotInfo} · made ${CanvasRenderer.snapshotsMade} · '
+                        'drawn live ${CanvasRenderer.liveDraws}',
+                        key: const ValueKey('perf-stage-picture')),
+                    Text(s.topLayers.isEmpty
+                        ? 'top layers: -'
+                        : 'top: ${s.topLayers.map((l) => '${l.name} ${l.ms.toStringAsFixed(2)}').join(', ')}'),
+                    Text('grid cells ${s.gridCells} · blur samples ${s.blurSamples} · pendulum ${s.pendulumEvals}'),
+                    Text(hits == 0
+                        ? 'state cache: -'
+                        : 'state cache ${(s.stateHitRatio * 100).toStringAsFixed(0)}% hits ($hits)'),
+                    () {
+                      final c = widget.app.renderer.contours.stats();
+                      return Text(
+                          'contours ${c.extractions}/s · hits ${c.hits}/s · ${_ms(c.ms)} ms each'
+                          '${c.isolateAvgMs == null ? '' : ' · isolate ${_ms(c.isolateAvgMs!)} ms avg, last ${_ms(c.isolateLastMs!)}'}',
+                          key: const ValueKey('perf-contours'));
+                    }(),
+                    if (widget.app.project.layers.any((l) => l.physics.collide))
+                      () {
+                        final w = physicsWorldOf(widget.app.project);
+                        return Text(
+                            'physics baked 0-${w.bakedUntil} · ${w.framesPerSecond} fr/s · '
+                            'contacts ${w.contactsAt(widget.app.currentFrame).length}',
+                            key: const ValueKey('perf-physics'));
+                      }(),
+                    if (widget.app.project.layers.any((l) => l.content.shape == 'projectRef'))
+                      () {
+                        final r = widget.app.renderer.refStats();
+                        return Text(
+                            'references ${r.loaded} loaded · nested ${r.renders}/s, ${_ms(r.ms)} ms each · hits ${r.hits}/s',
+                            key: const ValueKey('perf-refs'));
+                      }(),
+                    if (widget.app.project.layers.any((l) => l.content.text?.animators.isNotEmpty ?? false))
+                      Text(
+                          'text units ${widget.app.renderer.textUnitsDrawn} · ${_ms(widget.app.renderer.textUnitsMs)} ms',
+                          key: const ValueKey('perf-text-units')),
+                    if (images != null)
+                      Text('images ${images.count} (${_mb(images.bytes)}) · failed ${images.failures}'),
+                    if (video != null) ...[
+                      Text(
+                          'video: decode ${_ms(video.decodeMs)} ms/frame · holds ${video.holds} · '
+                          'stale dropped ${video.stale}',
+                          key: const ValueKey('perf-video')),
+                      Text('decoded frames ${_mb(video.bytes)} / budget ${_mb(video.budget)}',
+                          key: const ValueKey('perf-video-memory')),
+                    ],
+                    if (s.rssBytes > 0) Text('memory (RSS) ${_mb(s.rssBytes)}'),
+                  ]),
+                ),
               ),
-              const SizedBox(height: 2),
-              Text('render: state ${_ms(s.stateMs)} · record ${_ms(s.recordMs)} ms · '
-                  '${s.rendersPerSecond.toStringAsFixed(0)}/s'),
-              Text('other UI ${_ms(s.otherUiMs)} ms/frame (UI time - render time)', key: const ValueKey('perf-other-ui')),
-              Text('app notifies ${s.notifiesPerSecond.toStringAsFixed(0)}/s'),
-              Text('stage picture ${CanvasRenderer.snapshotInfo} · made ${CanvasRenderer.snapshotsMade} · '
-                  'drawn live ${CanvasRenderer.liveDraws}',
-                  key: const ValueKey('perf-stage-picture')),
-              Text(s.topLayers.isEmpty
-                  ? 'top layers: -'
-                  : 'top: ${s.topLayers.map((l) => '${l.name} ${l.ms.toStringAsFixed(2)}').join(', ')}'),
-              Text('grid cells ${s.gridCells} · blur samples ${s.blurSamples} · pendulum ${s.pendulumEvals}'),
-              Text(hits == 0
-                  ? 'state cache: -'
-                  : 'state cache ${(s.stateHitRatio * 100).toStringAsFixed(0)}% hits ($hits) - per render, '
-                      'only parent/pendulum chains reuse it; 0% on simple scenes is normal'),
-              () {
-                final c = widget.app.renderer.contours.stats();
-                return Text(
-                    'contours ${c.extractions}/s · hits ${c.hits}/s · ${_ms(c.ms)} ms each'
-                    '${c.isolateAvgMs == null ? '' : ' · isolate ${_ms(c.isolateAvgMs!)} ms avg, last ${_ms(c.isolateLastMs!)}'}',
-                    key: const ValueKey('perf-contours'));
-              }(),
-              if (widget.app.project.layers.any((l) => l.physics.collide))
-                () {
-                  final w = physicsWorldOf(widget.app.project);
-                  return Text(
-                      'physics baked 0-${w.bakedUntil} · ${w.framesPerSecond} fr/s · '
-                      'contacts ${w.contactsAt(widget.app.currentFrame).length}',
-                      key: const ValueKey('perf-physics'));
-                }(),
-              if (widget.app.project.layers.any((l) => l.content.shape == 'projectRef'))
-                () {
-                  final r = widget.app.renderer.refStats();
-                  return Text(
-                      'references ${r.loaded} loaded · nested ${r.renders}/s, ${_ms(r.ms)} ms each · hits ${r.hits}/s',
-                      key: const ValueKey('perf-refs'));
-                }(),
-              if (widget.app.project.layers.any((l) => l.content.text?.animators.isNotEmpty ?? false))
-                Text('text units ${widget.app.renderer.textUnitsDrawn} · ${_ms(widget.app.renderer.textUnitsMs)} ms',
-                    key: const ValueKey('perf-text-units')),
-              if (images != null)
-                Text('images ${images.count} (${_mb(images.bytes)}) · failed ${images.failures}'),
-              if (video != null) ...[
-                Text('video: decode ${_ms(video.decodeMs)} ms/frame · holds ${video.holds} · '
-                    'stale dropped ${video.stale}', key: const ValueKey('perf-video')),
-                Text('decoded frames ${_mb(video.bytes)} / budget ${_mb(video.budget)}',
-                    key: const ValueKey('perf-video-memory')),
-              ],
-              if (s.rssBytes > 0) Text('memory (RSS) ${_mb(s.rssBytes)}'),
-            ],
           ],
         ),
       ),
@@ -243,9 +261,12 @@ class _Sparkline extends CustomPainter {
       canvas.drawRect(Rect.fromLTWH(x, size.height - h, barW * 0.8, h), v > budgetMs + 0.5 ? late : ok);
     }
     final y = size.height - budgetMs / top * size.height;
-    canvas.drawLine(Offset(0, y), Offset(size.width, y), Paint()
-      ..color = Colors.white54
-      ..strokeWidth = 1);
+    canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width, y),
+        Paint()
+          ..color = Colors.white54
+          ..strokeWidth = 1);
   }
 
   @override

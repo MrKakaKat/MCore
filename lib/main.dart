@@ -866,10 +866,15 @@ Widget _contextNote(AppState app) => Positioned(
 Widget _perfHud(AppState app) => Positioned(
       top: 0,
       left: 0,
+      // as tall as the stage at most (its details scroll).
+      bottom: 0,
       child: SafeArea(
         bottom: false,
         right: false,
-        child: Padding(padding: const EdgeInsets.only(left: 4, top: 44), child: PerfHud(app: app)),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Padding(padding: const EdgeInsets.only(left: 4, top: 44, bottom: 40), child: PerfHud(app: app)),
+        ),
       ),
     );
 
