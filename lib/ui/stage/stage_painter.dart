@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:movement_core/movement_core.dart';
 
+import '../../render/canvas_renderer.dart' show CanvasRenderer;
+
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../common/param_editor.dart' show stageRulerZoom, stageRulerZoomNotifier;
@@ -179,6 +181,7 @@ void paintStage({
     canvas.drawImageRect(img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), contentImage.area,
         ui.Paint()..filterQuality = ui.FilterQuality.medium);
   } else if (contentPicture != null) {
+    CanvasRenderer.liveDraws++;
     canvas.drawPicture(contentPicture);
   }
   // broken images: a red box with an X over each one (stage only, never

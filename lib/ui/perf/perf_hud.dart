@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+
+import '../../render/canvas_renderer.dart' show CanvasRenderer;
 import 'package:movement_core/movement_core.dart' show physicsWorldOf;
 
 import '../../app_state.dart';
@@ -158,6 +160,9 @@ class _PerfPanelState extends State<_PerfPanel> {
                   '${s.rendersPerSecond.toStringAsFixed(0)}/s'),
               Text('other UI ${_ms(s.otherUiMs)} ms/frame (UI time - render time)', key: const ValueKey('perf-other-ui')),
               Text('app notifies ${s.notifiesPerSecond.toStringAsFixed(0)}/s'),
+              Text('stage picture ${CanvasRenderer.snapshotInfo} · made ${CanvasRenderer.snapshotsMade} · '
+                  'drawn live ${CanvasRenderer.liveDraws}',
+                  key: const ValueKey('perf-stage-picture')),
               Text(s.topLayers.isEmpty
                   ? 'top layers: -'
                   : 'top: ${s.topLayers.map((l) => '${l.name} ${l.ms.toStringAsFixed(2)}').join(', ')}'),

@@ -146,6 +146,8 @@ class CanvasRenderer implements Renderer {
       ..translate(-area.left, -area.top)
       ..drawPicture(pic);
     final img = rec.endRecording().toImageSync(w, h);
+    snapshotsMade++;
+    snapshotInfo = '${w}x$h';
     // (a frame already on its way keeps its own hold on the old one.)
     have?.dispose();
     _snapshot = img;
@@ -156,6 +158,12 @@ class CanvasRenderer implements Renderer {
   }
 
   ui.Rect? _snapshotArea;
+
+  /// For the performance HUD: stage pictures made, the last one's size,
+  /// and screen refreshes that drew the scene itself (no picture).
+  static int snapshotsMade = 0;
+  static String snapshotInfo = '-';
+  static int liveDraws = 0;
 
   /// fired once an async image decode (see _getDecodedImage) completes -
   /// the caller (AppState) wires this to trigger a re-render/rebuild so
