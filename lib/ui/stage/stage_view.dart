@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:movement_core/movement_core.dart';
 
 import '../../app_state.dart';
+import '../timeline/layer_detail_rows.dart' show effectSpanColor, filterSpanColor, maskSpanColor;
 import 'stage_camera.dart';
 import 'stage_gesture_controller.dart';
 import 'stage_painter.dart';
@@ -171,6 +172,12 @@ class _StageViewState extends State<StageView> {
           size: viewportSize,
           painter: _StageCustomPainter(
             contentPicture: widget.app.renderer.currentPicture,
+            // the frame drawn once into a picture, the screen showing that
+            // (off-canvas content and the camera view: drawn as it is).
+            contentImage: widget.app.showOffCanvasContent || widget.app.cameraView
+                ? null
+                : widget.app.renderer.stageSnapshot(
+                    _camera.scale * _camera.fitScale * MediaQuery.devicePixelRatioOf(context)),
             frameWidth: stageSize.width,
             frameHeight: stageSize.height,
             project: widget.app.project,
@@ -554,6 +561,13 @@ class _StageViewState extends State<StageView> {
             edge: regionColor(sig),
             key: const ValueKey('stage-selected-region')),
       if (masks) block('mask', key: const ValueKey('stage-selected-mask')),
+      // an effect / filter / mask row picked under the layer: its name.
+      if (app.editingEffectId case final id?)
+        if (effectSpans(layer).where((e) => e.id == id).firstOrNull case final span?)
+          block(span.label,
+              edge: span.filter ? filterSpanColor : effectSpanColor(layer, id), key: const ValueKey('stage-selected-effect')),
+      if (app.editingMaskIndex case final i? when i >= 0 && i < layer.masks.length)
+        block('mask ${i + 1}', edge: maskSpanColor.withValues(alpha: 1), key: const ValueKey('stage-selected-mask-row')),
       // the eyedropper's colour while it picks: a swatch and its code.
       if (_loupe()?.color case final col?)
         Container(
@@ -761,6 +775,7 @@ class _StageViewState extends State<StageView> {
 
 class _StageCustomPainter extends CustomPainter {
   final ui.Picture? contentPicture;
+  final ui.Image? contentImage;
   final double frameWidth;
   final double frameHeight;
   final Project project;
@@ -788,6 +803,7 @@ class _StageCustomPainter extends CustomPainter {
     this.cropLine,
     this.mirrorLine,
     required this.contentPicture,
+    this.contentImage,
     required this.frameWidth,
     required this.frameHeight,
     required this.project,
@@ -805,6 +821,7 @@ class _StageCustomPainter extends CustomPainter {
       canvas: canvas,
       size: size,
       contentPicture: contentPicture,
+      contentImage: contentImage,
       frameWidth: frameWidth,
       frameHeight: frameHeight,
       project: project,

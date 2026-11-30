@@ -85,6 +85,7 @@ void paintStage({
   required ui.Canvas canvas,
   required ui.Size size,
   required ui.Picture? contentPicture,
+  ui.Image? contentImage,
   required double frameWidth,
   required double frameHeight,
   required Project project,
@@ -173,7 +174,15 @@ void paintStage({
   // one layer for the scene and its handles: a handle's see-through
   // inside (BlendMode.clear) cuts only this, not what's behind the stage.
   canvas.saveLayer(null, ui.Paint());
-  if (contentPicture != null) canvas.drawPicture(contentPicture);
+  if (contentImage != null) {
+    canvas.drawImageRect(
+        contentImage,
+        ui.Rect.fromLTWH(0, 0, contentImage.width.toDouble(), contentImage.height.toDouble()),
+        ui.Rect.fromLTWH(0, 0, frameWidth, frameHeight),
+        ui.Paint()..filterQuality = ui.FilterQuality.medium);
+  } else if (contentPicture != null) {
+    canvas.drawPicture(contentPicture);
+  }
   // broken images: a red box with an X over each one (stage only, never
   // exported), so a missing picture doesn't just silently vanish.
   for (final id in failedImageLayerIds) {

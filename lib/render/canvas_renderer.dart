@@ -110,6 +110,39 @@ class CanvasRenderer implements Renderer {
   /// result to whatever's actually painting the screen.
   ui.Picture? get currentPicture => _picture;
 
+  /// The stage's frame as a picture made once (see stageSnapshot), with
+  /// what it was made from.
+  ui.Image? _snapshot;
+  ui.Picture? _snapshotOf;
+  double _snapshotK = 0;
+
+  /// The current frame drawn once into an image `k` times the frame's
+  /// size: the screen shows that, instead of working the whole scene out
+  /// again on every screen refresh (a moving playhead, a spinner... made
+  /// a heavy scene cost its full drawing time 60 times a second).
+  ui.Image? stageSnapshot(double k) {
+    final pic = _picture;
+    if (pic == null) return null;
+    k = (k * 4).ceil() / 4; // a few sizes only: zooming doesn't remake it every step
+    // no bigger than about 16 million pixels.
+    final maxK = math.sqrt(16e6 / math.max(1.0, _width * _height));
+    k = k.clamp(0.25, math.max(0.25, maxK)).toDouble();
+    final have = _snapshot;
+    if (have != null && identical(_snapshotOf, pic) && _snapshotK == k) return have;
+    final w = math.max(1, (_width * k).round()), h = math.max(1, (_height * k).round());
+    final rec = ui.PictureRecorder();
+    ui.Canvas(rec)
+      ..scale(k)
+      ..drawPicture(pic);
+    final img = rec.endRecording().toImageSync(w, h);
+    // (a frame already on its way keeps its own hold on the old one.)
+    have?.dispose();
+    _snapshot = img;
+    _snapshotOf = pic;
+    _snapshotK = k;
+    return img;
+  }
+
   /// fired once an async image decode (see _getDecodedImage) completes -
   /// the caller (AppState) wires this to trigger a re-render/rebuild so
   /// a freshly-imported/loaded image actually appears once ready,
@@ -646,6 +679,8 @@ class CanvasRenderer implements Renderer {
     _width = width;
     _height = height;
     setStageSize(width, height);
+    // video frames: never decoded bigger than the frame.
+    if (!_shared) videoFrames.maxSide = math.max(width, height).round();
   }
 
   @override
@@ -901,7 +936,7 @@ class CanvasRenderer implements Renderer {
   Map<String, ui.Picture>? _framePictures;
 
   static bool _needsBelow(Layer l) =>
-      l.lens.enabled || (l.filters.any && (l.filters.scope == 'glass' || (l.filters.scope == 'self' && l.filters.lightWrap > 0)));
+      l.lens.enabled || (l.filters.any && (l.filters.scope == 'glass' || l.filters.lightWrap > 0));
 
   void _drawMirror(ui.Canvas canvas, Project project, Layer mirror, int frame, int depth) {
     final t = mirrorTransform(project, mirror, frame);
@@ -991,6 +1026,11 @@ class CanvasRenderer implements Renderer {
       maxBlurSamples = null;
       lowMemory = false;
       _exporting = true;
+      // export: video frames at their full size.
+      if (!_shared && videoFrames.maxSide != null) {
+        videoFrames.maxSide = null;
+        videoFrames.dropAll();
+      }
     } else {
       final s = _stageSettings;
       if (s != null) {
@@ -1000,6 +1040,10 @@ class CanvasRenderer implements Renderer {
       }
       _stageSettings = null;
       _exporting = false;
+      if (!_shared && videoFrames.maxSide == null) {
+        videoFrames.maxSide = math.max(_width, _height).round();
+        videoFrames.dropAll();
+      }
     }
   }
 
@@ -1042,6 +1086,9 @@ class CanvasRenderer implements Renderer {
   @override
   void dispose() {
     _picture = null;
+    _snapshot?.dispose();
+    _snapshot = null;
+    _snapshotOf = null;
     if (!_shared) {
       for (final img in _imageCache.values) {
         img.dispose();
@@ -1810,6 +1857,7 @@ class CanvasRenderer implements Renderer {
       destCanvas.saveLayer(null, ui.Paint()..blendMode = ui.BlendMode.dstIn);
       destCanvas.drawPicture(contentPicture);
       destCanvas.restore();
+      if (filters.lightWrap > 0) _lightWrap(destCanvas, project, layer, contentPicture, globalFrame);
       destCanvas.restore();
       return;
     }
@@ -2479,6 +2527,17 @@ class CanvasRenderer implements Renderer {
         ui.Paint()
           ..blendMode = ui.BlendMode.screen
           ..color = ui.Color.fromRGBO(0, 0, 0, f.lightWrap.clamp(0.0, 1.0)));
+    // the rim twice as strong (its edge fully lit, fading inward over
+    // the width - it was half lit and gone a few pixels in).
+    canvas.saveLayer(
+        null,
+        ui.Paint()
+          ..colorFilter = const ui.ColorFilter.matrix([
+            1, 0, 0, 0, 0, //
+            0, 1, 0, 0, 0, //
+            0, 0, 1, 0, 0, //
+            0, 0, 0, 2, 0,
+          ]));
     canvas.saveLayer(null, ui.Paint()..imageFilter = blur);
     canvas.drawPicture(below);
     canvas.restore();
@@ -2489,6 +2548,7 @@ class CanvasRenderer implements Renderer {
       ..blendMode = ui.BlendMode.dstOut
       ..imageFilter = blur);
     canvas.drawPicture(content);
+    canvas.restore();
     canvas.restore();
     canvas.restore();
   }

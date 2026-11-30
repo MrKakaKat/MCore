@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -13,11 +14,20 @@ typedef VideoFrameDecoder = Future<ui.Image> Function(String path);
 /// Reads and decodes a frame without the file's bytes ever passing through
 /// the Dart heap or the UI thread: the engine reads the file and decodes
 /// it on its own threads; only the finished image comes back.
-Future<ui.Image> _decodeFile(String path) async {
+Future<ui.Image> _decodeFile(String path, [int? maxSide]) async {
   final buffer = await ui.ImmutableBuffer.fromFilePath(path);
   final descriptor = await ui.ImageDescriptor.encoded(buffer);
   buffer.dispose();
-  final codec = await descriptor.instantiateCodec();
+  // no bigger than it is shown: a big clip's frames decoded at full size
+  // took 50 ms each - playback could not keep up.
+  int? tw, th;
+  final big = math.max(descriptor.width, descriptor.height);
+  if (maxSide != null && big > maxSide) {
+    final k = maxSide / big;
+    tw = math.max(1, (descriptor.width * k).round());
+    th = math.max(1, (descriptor.height * k).round());
+  }
+  final codec = await descriptor.instantiateCodec(targetWidth: tw, targetHeight: th);
   final frame = await codec.getNextFrame();
   codec.dispose();
   descriptor.dispose();
@@ -62,7 +72,14 @@ class VideoFrameCache {
   /// decoded.
   Duration settle;
 
-  VideoFrameDecoder decoder;
+  VideoFrameDecoder? _customDecoder;
+
+  /// Frames are decoded at most this big (longest side, px; null: as
+  /// they are) - the renderer sets it to the frame's size.
+  int? maxSide;
+
+  VideoFrameDecoder get decoder => _customDecoder ?? (path) => _decodeFile(path, maxSide);
+  set decoder(VideoFrameDecoder d) => _customDecoder = d;
 
   /// `<cache>/video_frames` - frames of asset `a` are in `<root>/a/`.
   String? framesRoot;
@@ -87,10 +104,10 @@ class VideoFrameCache {
     this.budgetBytes = defaultBudgetBytes,
     this.capacity,
     this.prefetch = 6,
-    this.maxConcurrent = 2,
+    this.maxConcurrent = 3,
     this.settle = const Duration(milliseconds: 60),
     VideoFrameDecoder? decoder,
-  }) : decoder = decoder ?? _decodeFile;
+  }) : _customDecoder = decoder;
 
   final LinkedHashMap<String, ui.Image> _frames = LinkedHashMap();
   final Map<String, SplayTreeSet<int>> _decodedByAsset = {};
@@ -348,6 +365,15 @@ class VideoFrameCache {
     for (final k in _frames.keys.where((k) => !liveAssets.contains(_assetOfKey(k)) && !pinned.contains(k)).toList()) {
       _drop(k);
     }
+  }
+
+  /// Lets go of every frame not pinned for an export (they come again,
+  /// at the size now asked - see maxSide).
+  void dropAll() {
+    for (final k in _frames.keys.toList()) {
+      if (!pinned.contains(k)) _drop(k);
+    }
+    _queue.clear();
   }
 
   /// Lets go of every frame not shown now (nor pinned for an export).

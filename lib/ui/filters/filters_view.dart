@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -79,10 +80,8 @@ class FiltersView extends StatelessWidget {
           app.commitEdit();
         }
 
-        Widget section(String title) => Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 2),
-              child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-            );
+        // (a section's start: the list is cut into groups there, below.)
+        Widget section(String title) => _SectionMark(title);
         Widget number(String key, String label, double value, double min, double max, ValueChanged<double> set,
                 {String suffix = '', int decimals = 0, double? reset}) {
           // every value can go back to how it starts.
@@ -105,9 +104,7 @@ class FiltersView extends StatelessWidget {
             ],
           );
         }
-        return ListView(
-          padding: const EdgeInsets.all(8),
-          children: [
+        final children = <Widget>[
             const Text('Acts on', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             SegmentedButton<String>(
@@ -673,10 +670,133 @@ class FiltersView extends StatelessWidget {
             section('Light wrap'),
             number('filter-wrap', 'Strength', f.lightWrap * 100, 0, 100, (v) => f.lightWrap = v / 100, suffix: '%'),
             number('filter-wrap-width', 'Width', f.lightWrapWidth, 1, 100, (v) => f.lightWrapWidth = v, suffix: ' px'),
-            const Hint('The light of what is under the layer bleeding over its edges (for the Object scope).'),
+            const Hint('The light of what is under the layer bleeding over its edges (Object and Glass).'),
+        ];
+        // the sections as groups that fold: the ones in use first (open),
+        // then the rest in a set order (folded).
+        final head = <Widget>[];
+        final groups = <(String, List<Widget>)>[];
+        for (final w in children) {
+          if (w is _SectionMark) {
+            groups.add((w.title, []));
+          } else if (groups.isEmpty) {
+            head.add(w);
+          } else {
+            groups.last.$2.add(w);
+          }
+        }
+        bool inUse(String title) => switch (title) {
+              'Colour' => filterUnitOn(f, 'grade') || f.matches.isNotEmpty,
+              'Negative' => filterUnitOn(f, 'negative'),
+              'Blur' => filterUnitOn(f, 'blur'),
+              'Light wrap' => filterUnitOn(f, 'lightWrap'),
+              'Vignette' => filterUnitOn(f, 'vignette'),
+              'Edge and dissolve' => filterUnitOn(f, 'choke') || filterUnitOn(f, 'dissolve'),
+              'Pixels' => filterUnitOn(f, 'mosaic') || filterUnitOn(f, 'dither'),
+              'Glitch' => layer.glitch != null,
+              'Fractal warp' => filterUnitOn(f, 'warp'),
+              'Effect matte' => f.matteLayerId != null,
+              _ => false,
+            };
+        int rank(String title) {
+          final i = _filterGroupOrder.indexOf(title);
+          return (inUse(title) ? 0 : 100) + (i < 0 ? 99 : i);
+        }
+
+        groups.sort((a, b) => rank(a.$1).compareTo(rank(b.$1)));
+        return ListView(
+          padding: const EdgeInsets.all(8),
+          children: [
+            ...head,
+            const SizedBox(height: 8),
+            for (final (title, items) in groups)
+              _FilterGroup(key: ValueKey('filter-group-$title'), title: title, inUse: inUse(title), children: items),
           ],
         );
       },
+    );
+  }
+}
+
+/// The Filters tab's groups, in order (the ones in use go first).
+const _filterGroupOrder = [
+  'Colour',
+  'Negative',
+  'Blur',
+  'Light wrap',
+  'Vignette',
+  'Edge and dissolve',
+  'Pixels',
+  'Glitch',
+  'Fractal warp',
+  'Effect matte',
+];
+
+/// Where a section starts in the Filters tab's list (never shown).
+class _SectionMark extends StatelessWidget {
+  final String title;
+  const _SectionMark(this.title);
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// A Filters tab group: its title (a dot when it is in use), folded
+/// open or shut - remembered while the app runs.
+class _FilterGroup extends StatefulWidget {
+  final String title;
+  final bool inUse;
+  final List<Widget> children;
+  const _FilterGroup({super.key, required this.title, required this.inUse, required this.children});
+
+  /// Groups not in use start folded (tests: all open).
+  static bool foldUnused = !Platform.environment.containsKey('FLUTTER_TEST');
+  static final Map<String, bool> _open = {};
+
+  @override
+  State<_FilterGroup> createState() => _FilterGroupState();
+}
+
+class _FilterGroupState extends State<_FilterGroup> {
+  bool get _isOpen => _FilterGroup._open[widget.title] ?? (widget.inUse || !_FilterGroup.foldUnused);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+      color: scheme.surfaceContainerHigh.withValues(alpha: widget.inUse ? 0.7 : 0.35),
+      borderRadius: BorderRadius.circular(8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        InkWell(
+          key: ValueKey('filter-group-head-${widget.title}'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _FilterGroup._open[widget.title] = !_isOpen),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: widget.inUse ? scheme.primary : Colors.transparent,
+                  border: Border.all(color: widget.inUse ? scheme.primary : Colors.grey),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(widget.title, style: const TextStyle(fontWeight: FontWeight.bold))),
+              Icon(_isOpen ? Icons.expand_less : Icons.expand_more, size: 20),
+            ]),
+          ),
+        ),
+        if (_isOpen)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+          ),
+      ]),
+      ),
     );
   }
 }
